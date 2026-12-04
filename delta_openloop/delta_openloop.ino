@@ -1,11 +1,12 @@
 /*
-  EAZY LIFE - 5-servo Delta Pick-and-Place Robot   (OPEN-LOOP v2)
+  EAZY LIFE - 5-servo Delta Pick-and-Place Robot (FEEDBACK DEVELOPMENT)
   Arduino Nano ATmega328P
 
-  Files:  config.h      all tunable numbers (geometry, calibration, speeds)
-          kinematics.h  IK + microsecond servo output
-          motion.h      trapezoidal straight-line moves
-          ui_lcd.h      low-traffic LCD layer
+  Files:  config.h      geometry, servo calibration and motion settings
+          kinematics.h  IK + microsecond servo output + feedback targets
+          feedback.h    nonblocking MG996R feedback monitor
+          motion.h      synchronized quintic straight-line moves
+          ui_lcd.h      optional low-traffic LCD layer
 
   3x3 keypad + FN layer, continuous gripper, record / playback.
   Pins: see config.h  (keypad rows D2,D4,D7  cols D8,D11,D12  LCD I2C A4/A5)
@@ -543,7 +544,7 @@ void setup() {
   // feedbackConfigureAxis(2, C_RATIO_AT_MIN, C_RATIO_AT_MAX, 10.0f, 170.0f);
 
   lcdInit();
-  lcdMessage(F("EAZY DELTA 5AX"), F("FEEDBACK READY"));
+  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN LOOP READY"));
 }
 
 void loop() {
