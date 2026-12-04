@@ -30,6 +30,7 @@ const unsigned long FEEDBACK_FAULT_CONFIRM_MS = 500;
 const unsigned long FEEDBACK_STARTUP_GRACE_MS = 700;
 const unsigned long FEEDBACK_REPORT_MS = 1000;
 const unsigned long FEEDBACK_ARRIVAL_TIMEOUT_MS = 3000;
+const byte FEEDBACK_LAG_CONFIRM_SAMPLES = 8; // roughly 240 ms per axis
 
 const byte FEEDBACK_UNCALIBRATED = 0;
 const byte FEEDBACK_OK = 1;
@@ -54,6 +55,11 @@ struct FeedbackAxis {
   float measuredAngle;
   float targetAngle;
   float errorDeg;
+  float peakTrackingError;
+  byte lagSampleCount;
+  byte lagDirectionSamples;
+  int8_t lagDirection;
+  bool persistentLag;
   unsigned long errorSinceMs;
   unsigned long targetChangedMs;
   bool hasSample;
@@ -83,6 +89,11 @@ void feedbackBegin(unsigned long nowMs) {
     feedbackAxis[i].sampleAttempted = false;
     feedbackAxis[i].hasTarget = false;
     feedbackAxis[i].errorSinceMs = 0;
+    feedbackAxis[i].peakTrackingError = 0.0f;
+    feedbackAxis[i].lagSampleCount = 0;
+    feedbackAxis[i].lagDirectionSamples = 0;
+    feedbackAxis[i].lagDirection = 0;
+    feedbackAxis[i].persistentLag = false;
     feedbackAxis[i].targetChangedMs = nowMs;
   }
 }
@@ -178,6 +189,30 @@ void feedbackSampleAxis(byte axis) {
   // classifier below still waits for the commanded target to settle.
   fb.errorDeg = fb.targetAngle - fb.measuredAngle;
 
+  // Observe persistent, same-direction following lag without changing servo
+  // commands. This is diagnostic evidence only, not a correction request.
+  float liveAbsError = fabsf(fb.errorDeg);
+  if (liveAbsError > FEEDBACK_WARNING_DEG) {
+    int8_t direction = (fb.errorDeg >= 0.0f) ? 1 : -1;
+    if (fb.lagDirection != direction) {
+      fb.lagDirection = direction;
+      fb.lagSampleCount = 1;
+      fb.lagDirectionSamples = 1;
+      fb.peakTrackingError = liveAbsError;
+    } else {
+      if (fb.lagSampleCount < 255) fb.lagSampleCount++;
+      if (fb.lagDirectionSamples < 255) fb.lagDirectionSamples++;
+      if (liveAbsError > fb.peakTrackingError) fb.peakTrackingError = liveAbsError;
+    }
+    fb.persistentLag = fb.lagSampleCount >= FEEDBACK_LAG_CONFIRM_SAMPLES;
+  } else {
+    fb.lagSampleCount = 0;
+    fb.lagDirectionSamples = 0;
+    fb.lagDirection = 0;
+    fb.peakTrackingError = liveAbsError;
+    fb.persistentLag = false;
+  }
+
   // Ignore transient tracking lag while the commanded trajectory is moving.
   // Evaluate following error only after this axis' target has settled.
   if (millis() - fb.targetChangedMs < FEEDBACK_TARGET_SETTLE_MS) {
@@ -230,6 +265,7 @@ void feedbackPrintDiagnostics() {
       Serial.print(fb.errorDeg, 1);
     else Serial.print(F("--"));
     Serial.print(' ');
+    if (fb.persistentLag) Serial.print(F("LAGGING/"));
     switch (fb.status) {
       case FEEDBACK_OK: Serial.println(F("OK")); break;
       case FEEDBACK_WARNING: Serial.println(F("WARNING")); break;
@@ -324,5 +360,17 @@ byte feedbackGetStatus(byte axis) {
 float feedbackGetError(byte axis) {
   if (axis >= FEEDBACK_AXIS_COUNT || !feedbackAxis[axis].hasSample) return 0.0f;
   return feedbackAxis[axis].errorDeg;
+}
+
+bool feedbackAxisHasPersistentLag(byte axis) {
+  if (axis >= FEEDBACK_AXIS_COUNT) return false;
+  return feedbackCalibration[axis].enabled &&
+         feedbackAxis[axis].hasSample &&
+         feedbackAxis[axis].persistentLag;
+}
+
+float feedbackAxisPeakLag(byte axis) {
+  if (axis >= FEEDBACK_AXIS_COUNT) return 0.0f;
+  return feedbackAxis[axis].peakTrackingError;
 }
 
