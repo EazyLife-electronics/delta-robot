@@ -1,4 +1,5 @@
 name: Arduino compile
+# Keep host numerical checks and all Nano compile targets in one gate.
 
 on:
   push:
@@ -11,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Build and run adaptive arc-length host validation
+        run: |
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -I tools/arc_length_validation tools/arc_length_validation/arc_length_validation.cpp -o /tmp/arc_length_validation
+          /tmp/arc_length_validation
       - uses: arduino/setup-arduino-cli@v2
       - name: Install Arduino AVR core and libraries
         run: |
@@ -29,3 +34,8 @@ jobs:
         run: arduino-cli compile --fqbn arduino:avr:nano closed_loop/tools/calibrate_feedback
       - name: Compile servo pulse calibration utility
         run: arduino-cli compile --fqbn arduino:avr:nano closed_loop/tools/calibrate_servos
+      - name: Compile arc-length Nano benchmark
+        run: |
+          cp openloop/path_sampler.h tools/arc_length_benchmark/path_sampler.h
+          cp openloop/arc_length_lookup.h tools/arc_length_benchmark/arc_length_lookup.h
+          arduino-cli compile --fqbn arduino:avr:nano tools/arc_length_benchmark

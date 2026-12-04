@@ -66,25 +66,45 @@ bool pathArcLookupBuild(const CartesianPathSegment &segment,
       float t1=lookup.t[i+1];
       float tm=(t0+t1)*0.5f;
 
-      float x0,y0,z0, xm,ym,zm, x1,y1,z1;
+      float x0,y0,z0, xq1,yq1,zq1, xm,ym,zm, xq3,yq3,zq3, x1,y1,z1;
+      float tq1=t0+(t1-t0)*0.25f;
+      float tq3=t0+(t1-t0)*0.75f;
       pathQuadraticPoint(segment,t0,x0,y0,z0);
+      pathQuadraticPoint(segment,tq1,xq1,yq1,zq1);
       pathQuadraticPoint(segment,tm,xm,ym,zm);
+      pathQuadraticPoint(segment,tq3,xq3,yq3,zq3);
       pathQuadraticPoint(segment,t1,x1,y1,z1);
 
+      float d0=pathPointDistance(x0,y0,z0,xq1,yq1,zq1);
+      float d1=pathPointDistance(xq1,yq1,zq1,xm,ym,zm);
+      float d2=pathPointDistance(xm,ym,zm,xq3,yq3,zq3);
+      float d3=pathPointDistance(xq3,yq3,zq3,x1,y1,z1);
       float left=pathPointDistance(x0,y0,z0,xm,ym,zm);
       float right=pathPointDistance(xm,ym,zm,x1,y1,z1);
       float chord=pathPointDistance(x0,y0,z0,x1,y1,z1);
       float excess=left+right-chord;
       float balance=fabsf(left-right);
-      if (!pathArcLookupFinite(left) || !pathArcLookupFinite(right) ||
+      float sampledLength=d0+d1+d2+d3;
+      // Detect non-uniform distance progression inside an interval. A
+      // midpoint-only test misses symmetric speed variation whose two halves
+      // happen to have equal lengths. Quarter samples expose that case.
+      float quarterError=fabsf(d0-0.25f*sampledLength);
+      float threeQuarterError=fabsf(d0+d1+d2-0.75f*sampledLength);
+      float mappingError=quarterError>threeQuarterError ?
+                         quarterError : threeQuarterError;
+      if (!pathArcLookupFinite(d0) || !pathArcLookupFinite(d1) ||
+          !pathArcLookupFinite(d2) || !pathArcLookupFinite(d3) ||
+          !pathArcLookupFinite(left) || !pathArcLookupFinite(right) ||
           !pathArcLookupFinite(chord) || !pathArcLookupFinite(excess) ||
-          !pathArcLookupFinite(balance)) {
+          !pathArcLookupFinite(balance) || !pathArcLookupFinite(sampledLength) ||
+          !pathArcLookupFinite(mappingError)) {
         pathArcLookupClear(lookup);
         return false;
       }
 
       if (excess > flatnessTolerance ||
-          balance > balanceTolerance) {
+          balance > balanceTolerance ||
+          mappingError > balanceTolerance) {
         if (lookup.count >= PATH_ARC_LOOKUP_MAX_NODES) {
           pathArcLookupClear(lookup);
           return false;
