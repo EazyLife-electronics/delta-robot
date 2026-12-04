@@ -173,6 +173,10 @@ void feedbackSampleAxis(byte axis) {
     return;
   }
 
+  // Keep a live tracking-error estimate available during motion. The status
+  // classifier below still waits for the commanded target to settle.
+  fb.errorDeg = fb.targetAngle - fb.measuredAngle;
+
   // Ignore transient tracking lag while the commanded trajectory is moving.
   // Evaluate following error only after this axis' target has settled.
   if (millis() - fb.targetChangedMs < FEEDBACK_TARGET_SETTLE_MS) {
@@ -181,8 +185,7 @@ void feedbackSampleAxis(byte axis) {
     return;
   }
 
-  fb.errorDeg = fb.targetAngle - fb.measuredAngle;
-  float absError = fabs(fb.errorDeg);
+  float absError = fabsf(fb.errorDeg);
 
   if (absError <= FEEDBACK_WARNING_DEG) {
     fb.status = FEEDBACK_OK;
@@ -258,7 +261,30 @@ bool feedbackUpdate(unsigned long nowMs) {
   return sampled;
 }
 
+bool feedbackAllAxesCalibrated() {
+  for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
+    if (!feedbackCalibration[i].enabled) return false;
+  }
+  return true;
+}
+
+float feedbackMaxTrackingError(byte &worstAxis) {
+  float maximum = 0.0f;
+  worstAxis = 0;
+  for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
+    if (!feedbackCalibration[i].enabled || !feedbackAxis[i].hasSample ||
+        !feedbackAxis[i].hasTarget) continue;
+    float error = fabsf(feedbackAxis[i].errorDeg);
+    if (error > maximum) {
+      maximum = error;
+      worstAxis = i;
+    }
+  }
+  return maximum;
+}
+
 bool feedbackAllAxesInTolerance() {
+  if (!feedbackAllAxesCalibrated()) return false;
   for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
     if (!feedbackCalibration[i].enabled ||
         !feedbackAxis[i].hasSample ||
