@@ -2,7 +2,7 @@
 
 ## Status
 
-Architecture and extraction in progress. The current firmware still uses straight-line,
+Architecture and path-sampler groundwork in progress. The current firmware still uses straight-line,
 rest-to-rest S-curves. The quadratic corner helper in each firmware folder is
 geometry groundwork and is not enabled by playback.
 
@@ -87,7 +87,8 @@ does not prove that the complete 3D motion obeys the configured Cartesian
 acceleration and jerk limits.
 
 The planner must account for curvature when selecting speed and acceleration,
-or conservatively reject a curve that cannot be bounded. It must not invent
+or conservatively reject a curve that cannot be bounded. The current path
+sampler does not perform curvature-based speed limiting. It must not invent
 joint velocity, acceleration or jerk safety limits. Existing servo-demand
 telemetry is a diagnostic estimate of commanded IK setpoints, not measured
 shaft motion and not a validated safety threshold.
@@ -114,9 +115,17 @@ playback sampling must continue to use the existing millis() scheduler.
 1. [In progress] Extract a scalar distance S-curve planner without changing
    existing straight-line behaviour. The reusable profile module and Cartesian
    adapter are now separated; CI and regression checks are pending.
-2. Add a composite path sampler for line + quadratic portions, with
-   arc-length mapping.
-3. Add a bounded preflight validator and overlap checks.
+2. [Implemented as an isolated helper; integration pending] Add a composite
+   path sampler for line + quadratic portions, with arc-length mapping. The
+   new `path_sampler.h` in both firmware folders supports caller-owned ordered
+   line/quadratic segments, join-continuity checks, and a fixed 16-chord
+   quadratic arc-length approximation. It allocates no heap memory and is not
+   connected to playback. The 16-chord approximation is bounded but not an
+   exact arc-length solution; its accuracy and runtime cost need offline and
+   hardware-oriented validation before playback use.
+3. Add a bounded preflight validator for workspace/IK reachability and
+   adjacent-corner trim overlap. Segment continuity is checked by the helper,
+   but reachability and trim-overlap planning are not implemented yet.
 4. Integrate one eligible corner in playback behind a disabled-by-default
    configuration switch.
 5. Extend to multiple corners only after memory, compile and mathematical
