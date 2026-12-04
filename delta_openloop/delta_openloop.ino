@@ -521,7 +521,12 @@ void handleKeypad() {
       }
     }
     else if (k == 'S') {
-      if (fnHeld) {
+      if (supervisorFaultLatched) {
+        lcdMessage(F("SERVO FEEDBACK"),
+                   supervisorFaultAxis == 0 ? F("AXIS A FAULT") :
+                   (supervisorFaultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
+      }
+      else if (fnHeld) {
         if (!recording) {
           if (playing) stopPlayback();
           eventCount = 0;
