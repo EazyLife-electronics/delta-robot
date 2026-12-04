@@ -399,6 +399,26 @@ void updatePlayback() {
 
   if (motionMode == MODE_ARRIVAL_SETTLE) {
     if (now - modeStartMs < WAYPOINT_SETTLE_MS) return;
+
+    // With all three axes calibrated and commanded, verify actual arrival.
+    // Legacy timing remains available until complete feedback calibration exists.
+    if (feedbackAllAxesCalibrated() && feedbackAllAxesHaveTargets() &&
+        !feedbackAllAxesInTolerance()) {
+      if (now - modeStartMs < WAYPOINT_SETTLE_MS + FEEDBACK_ARRIVAL_TIMEOUT_MS) return;
+
+      byte worstAxis = 0;
+      float worstError = feedbackMaxTrackingError(worstAxis);
+      Serial.print(F("ARRIVAL TIMEOUT: axis "));
+      Serial.print((char)('A' + worstAxis));
+      Serial.print(F(" error "));
+      Serial.println(worstError, 1);
+      stopPlayback();
+      lcdMessage(F("ARRIVAL TIMEOUT"),
+                 worstAxis == 0 ? F("AXIS A LAGGING") :
+                 (worstAxis == 1 ? F("AXIS B LAGGING") : F("AXIS C LAGGING")));
+      return;
+    }
+
     Event &e = events[playbackIndex];
 
     if (e.type == EVENT_GRIP) {
