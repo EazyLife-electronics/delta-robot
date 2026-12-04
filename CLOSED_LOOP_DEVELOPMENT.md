@@ -27,17 +27,22 @@ are used for axis C feedback.
 
 ## Calibration procedure
 
-1. Keep the mechanism unloaded or mechanically supported and clear of travel.
-2. Upload the standalone feedback calibration sketch.
-3. Move one servo slowly through its intended safe range.
-4. Record filtered ratio at the low endpoint, center, and high endpoint.
-5. Repeat independently for all three axes.
-6. Check that each axis ratio changes smoothly and monotonically.
-7. Do not enable feedback control using guessed or copied endpoint values.
-
-The supervisor maps measured feedback ratio to the calibrated servo-angle
-range. The calibration endpoint angles must correspond to the same angle
-convention used by inverse kinematics and `angleToUs()`.
+1. Keep the mechanism unloaded or mechanically supported, with the linkage
+   clear of obstructions. Verify high-impedance feedback taps, common ground,
+   and safe 0-5 V Nano input levels.
+2. Position one servo at a known angle using a separate safe controller.
+   The capture utility itself never drives servo signal pins.
+3. Upload `tools/calibrate_feedback/calibrate_feedback.ino`. Open Serial
+   Monitor at 115200 baud with newline enabled.
+4. Capture known positions with commands such as `A MIN 20`, `A MID 90`,
+   and `A MAX 150`. Replace these example angles with the actual safe angles
+   used and keep the same angle convention as the IK/servo mapping.
+5. Repeat independently for B and C. Use `SHOW` to review the results and
+   `CLEAR` to reset a capture session.
+6. Check endpoint span and midpoint monotonicity/linearity. Copy the generated
+   `feedbackConfigureAxis(...)` line only for a valid axis. Do not assume
+   servos have identical potentiometer direction or calibration.
+7. Captures are RAM-only and must be recorded externally before reset.
 
 ## Supervisor behaviour
 

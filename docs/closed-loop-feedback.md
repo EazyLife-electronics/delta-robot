@@ -47,25 +47,31 @@ uses A4/A5. Do not connect the LCD and Axis C feedback to those pins together.
 
 ## Calibration procedure
 
-1. Keep the robot mechanism unloaded or mechanically supported, with the
-   linkage clear of obstructions.
-2. Upload `tools/calibrate_feedback/calibrate_feedback.ino`.
-3. Open Serial Monitor at 115200 baud.
-4. Move one axis at a time, slowly, through the intended safe mechanical
-   range. Never force an endpoint or use the servo's full theoretical travel
-   unless the mechanism has been verified for it.
-5. Record the filtered ratio at the chosen minimum angle, centre angle, and
-   maximum angle for each axis.
-6. Confirm the ratio changes smoothly and monotonically. If it jumps, clips,
-   or does not respond, stop and inspect the sensing connection.
-7. Add each axis' measured endpoint ratios using
-   `feedbackConfigureAxis(axis, ratioAtMin, ratioAtMax, angleAtMin, angleAtMax)`
-   in `delta_openloop.ino`. The angles must describe the actual safe
-   endpoints used during calibration.
-8. Enable only the axes that have valid measurements. Do not guess values.
+1. Keep the mechanism unloaded or mechanically supported, with the linkage
+   clear of obstructions. Confirm the feedback taps are high impedance, share
+   ground, and cannot exceed the Nano's 0-5 V input range.
+2. Position one servo at a known angle using a separate safe controller. The
+   capture utility does not drive servo signal pins.
+3. Upload `tools/calibrate_feedback/calibrate_feedback.ino` and open Serial
+   Monitor at 115200 baud with newline enabled.
+4. After the servo has stopped, enter a command such as
+   `A MIN 20`. This records 32 ratiometric samples for axis A at the known
+   angle of 20 degrees. Repeat with `A MID 90` and `A MAX 150`, using the
+   actual safe angles and the same angle convention as IK/servo mapping.
+5. Repeat independently for axes B and C. Use `SHOW` to review captured
+   points and validation. `CLEAR` erases the current session's captures.
+6. The utility checks endpoint span, angle ordering, and (when a midpoint is
+   supplied) monotonicity. Review the midpoint linearity deviation; a large
+   deviation means a simple two-point linear mapping may not be accurate
+   enough and must be investigated before enabling that axis.
+7. Copy only the generated `feedbackConfigureAxis(...)` line for a valid
+   axis into the main sketch. Do not guess, copy between servos, or enable an
+   axis whose wiring or movement is irregular.
 
-The calibration utility is read-only and does not command servo movement.
-It is separate from the main robot sketch.
+Captures are held in RAM and are not saved across reset. The utility is
+read-only: it samples the feedback pins but never attaches or commands a
+servo. The operator must establish the known servo angle using a separate,
+safe method before each capture.
 
 ## Current limitation
 
