@@ -82,6 +82,8 @@ FeedbackCalibration feedbackCalibration[3] = {
 };
 
 FeedbackAxis feedbackAxis[3];
+
+byte feedbackGetResponse(byte axis);
 unsigned long feedbackLastSampleMs = 0;
 unsigned long feedbackStartedMs = 0;
 unsigned long feedbackLastReportMs = 0;
