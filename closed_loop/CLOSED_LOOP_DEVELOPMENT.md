@@ -7,8 +7,8 @@ open-loop sketch remains unchanged while feedback is developed and validated.
 
 - `tools/calibrate_feedback/calibrate_feedback.ino`: read-only sensor inspection.
 - `delta_openloop/feedback.h`: monitor-only feedback supervisor foundation.
-- Existing quintic motion planner and inverse kinematics remain the source of
-  commanded motion.
+- Shared seven-phase jerk-limited S-curve motion planner and inverse
+  kinematics remain the source of commanded motion.
 
 ## Feedback wiring
 
@@ -65,7 +65,17 @@ or run a competing PID. Any active correction layer will be considered only
 after measured calibration and physical tests.
 
 The original root-level sketch is preserved as the legacy reference; the
-integrated development firmware is in `delta_openloop/`.
+integrated development firmware is in `closed_loop/`.
+
+## Motion profile
+
+Both firmware versions use the same seven-phase jerk-limited S-curve planner.
+The planner limits Cartesian velocity, acceleration and jerk, automatically
+shortens phases for short moves, and uses one shared scalar path so X, Y and Z
+remain synchronized along a straight line. The current 1200 mm/s^3 jerk value
+is a provisional software starting limit, not a physically validated setting.
+Servo-axis demands still depend on Delta inverse kinematics and must be checked
+during unloaded, low-speed commissioning before increasing motion limits.
 
 
 ## Calibration mapping

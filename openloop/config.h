@@ -53,7 +53,8 @@ const int WRIST_MIN_ANGLE   = 0,   WRIST_MAX_ANGLE   = 180, WRIST_START_ANGLE   
 const unsigned long MOTION_TICK_MS = 20;      // one servo frame; commands are sent once per tick
 const float PLAY_SPEED_MIN_MMS = 8.0f;        // cruise speed at step level 0
 const float PLAY_SPEED_MAX_MMS = 80.0f;       // cruise speed at step level 14
-const float PLAY_ACCEL_MMS2    = 150.0f;      // accel and decel (mm/s^2). Lower = gentler.
+const float PLAY_ACCEL_MMS2    = 150.0f;      // maximum Cartesian acceleration (mm/s^2)
+const float PLAY_JERK_MMS3     = 1200.0f;     // maximum Cartesian jerk (mm/s^3); provisional starting limit
 
 // -------------------- UI timing / limits --------------------
 const unsigned long DEBOUNCE_MS             = 35;

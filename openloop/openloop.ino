@@ -4,7 +4,7 @@
 
   Files:  config.h      all tunable numbers (geometry, calibration, speeds)
           kinematics.h  IK + microsecond servo output
-          motion.h      trapezoidal straight-line moves
+          motion.h      synchronized jerk-limited S-curve moves
           ui_lcd.h      low-traffic LCD layer
 
   3x3 keypad + FN layer, continuous gripper, record / playback.
@@ -196,7 +196,7 @@ void manualMove(float dx, float dy, float dz) {
   }
   float nx=endX + dx*s, ny=endY + dy*s, nz=endZ + dz*s;
   if (validXYZ(nx,ny,nz)) {
-    motionPlan(startX,startY,startZ,nx,ny,nz,playbackSpeedMMs(),PLAY_ACCEL_MMS2,millis());
+    motionPlan(startX,startY,startZ,nx,ny,nz,playbackSpeedMMs(),PLAY_ACCEL_MMS2,PLAY_JERK_MMS3,millis());
     manualMotionActive=true;
     motionMode=MODE_TRAVEL;
     lastTickMs=0;
@@ -287,7 +287,7 @@ void beginEvent(byte idx) {
 
   moveStartX = targetX; moveStartY = targetY; moveStartZ = targetZ;
   motionPlan(moveStartX, moveStartY, moveStartZ, ex, ey, ez,
-             playbackSpeedMMs(), PLAY_ACCEL_MMS2, millis());
+             playbackSpeedMMs(), PLAY_ACCEL_MMS2, PLAY_JERK_MMS3, millis());
 
   if (mv.dist < 0.5f) {
     motionMode = MODE_ARRIVAL_SETTLE;
