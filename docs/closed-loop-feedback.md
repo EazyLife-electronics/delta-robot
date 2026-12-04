@@ -14,8 +14,15 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
   WARNING, FAULT, or SENSOR_ERROR.
 - Tracking error is evaluated only after that axis' commanded angle has
   remained stable for 400 ms, reducing false alarms during a moving trajectory.
-- Three-axis arrival and fault-query helpers are available for the next
-  integration stage. They do not yet stop or correct robot motion.
+- The playback arrival manager waits for all three calibrated axes to report
+  OK before advancing to the next waypoint. It allows the normal 150 ms
+  waypoint settle period, then waits up to 3 seconds for feedback-confirmed
+  arrival. If the axes do not settle, playback stops and identifies the axis
+  with the largest absolute tracking error.
+- Live tracking error is maintained during movement for diagnostics, while
+  warning/fault classification is deferred until the target has settled.
+- If all three axes are not calibrated and have valid targets, the existing
+  open-loop waypoint timing is retained.
 - The monitor does not generate servo pulses and does not run a competing PID.
   The MG996R's internal controller remains responsible for positioning.
 - Feedback is disabled by default because endpoint measurements have not yet
@@ -92,3 +99,20 @@ with the arms unloaded and low-risk motion limits.
 Uncalibrated axes are excluded from automatic fault-stop decisions. Therefore,
 this protection becomes active axis-by-axis only after valid calibration has
 been entered for that axis.
+
+
+## Feedback-confirmed playback arrival
+
+Once all three axes have measured calibration and have received valid IK
+targets, playback no longer advances solely because the fixed waypoint delay
+has elapsed. It waits until all three axes are in the OK band (within the
+configured 8-degree warning threshold). The maximum wait is 3 seconds after
+the normal waypoint settle interval. If the deadline expires, playback stops,
+keeps the servo outputs attached, and reports the axis with the largest
+absolute tracking error. This is a supervisory arrival check, not proof that
+the tool tip is at the exact Cartesian waypoint; geometric accuracy still
+depends on robot geometry and per-servo calibration.
+
+Until all three feedback channels are calibrated, playback retains the
+original open-loop timing. The arrival check is therefore enabled only after
+complete three-axis calibration and valid commanded targets are present.
