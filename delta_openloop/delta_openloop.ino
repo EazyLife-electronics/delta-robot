@@ -12,7 +12,6 @@
 */
 
 #include <Servo.h>
-#include <Wire.h>
 #include <Keypad.h>
 #include <math.h>
 
@@ -58,6 +57,7 @@ char pendingAxis = '?';
 bool fnHeld = false;
 
 enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
+bool manualMotionActive = false;
 MotionMode motionMode = MODE_IDLE;
 float moveStartX, moveStartY, moveStartZ;
 unsigned long lastTickMs = 0, modeStartMs = 0;
@@ -168,7 +168,7 @@ void recordMoveIfNeeded() {
 
 // -------------------- Manual control --------------------
 bool manualAllowed() {
-  return !playing && !paused && motionMode == MODE_IDLE;
+  return !playing && !paused && !manualMotionActive && motionMode == MODE_IDLE;
 }
 
 void manualMove(float dx, float dy, float dz) {
@@ -182,7 +182,12 @@ void manualMove(float dx, float dy, float dz) {
   }
 
   float s = stepSizeMM();
-  if (moveToXYZ(targetX + dx * s, targetY + dy * s, targetZ + dz * s)) {
+  float nx=targetX + dx*s, ny=targetY + dy*s, nz=targetZ + dz*s;
+  if (validXYZ(nx,ny,nz)) {
+    motionPlan(targetX,targetY,targetZ,nx,ny,nz,playbackSpeedMMs(),PLAY_ACCEL_MMS2,millis());
+    manualMotionActive=true;
+    motionMode=MODE_TRAVEL;
+    lastTickMs=0;
     manualPositionChanged = true;
     lastManualMs = millis();
     pendingAxis = axis;
@@ -217,6 +222,7 @@ void adjustGripper(int delta) {
 void stopPlayback() {
   playing = false;
   paused = false;
+  manualMotionActive = false;
   motionMode = MODE_IDLE;
   playbackStartWristPending = false;
   playbackStartGripperPending = false;
@@ -297,7 +303,7 @@ void nextEvent() {
   motionMode = MODE_IDLE;
 }
 
-void updatePlayback() {
+void updateManualMotion() {\n  if (!manualMotionActive) return;\n  unsigned long now=millis();\n  if (now-lastTickMs < MOTION_TICK_MS) return;\n  lastTickMs=now;\n  float x,y,z;\n  bool done=motionSample((now-mv.t0)/1000.0f,x,y,z);\n  if (!moveToXYZ(x,y,z)) { manualMotionActive=false; motionMode=MODE_IDLE; return; }\n  if (done) { manualMotionActive=false; motionMode=MODE_IDLE; }\n}\n\nvoid updatePlayback() {
   static unsigned long lastCallMs = 0;
   unsigned long now = millis();
   unsigned long dt = now - lastCallMs;
@@ -506,23 +512,12 @@ void setup() {
   servoB.attach(SERVO_B_PIN, SERVO_US_MIN, SERVO_US_MAX);
   servoC.attach(SERVO_C_PIN, SERVO_US_MIN, SERVO_US_MAX);
   servoGripper.attach(GRIPPER_PIN);
-  servoWrist.attach(WRIST_PIN);
-
-  // Command the home pose FIRST so the arm does not sit unpowered-looking during LCD start-up
-  bool homeOk = moveToXYZ(targetX, targetY, targetZ);
-  setGripper(GRIPPER_START_ANGLE);
-  setWrist(WRIST_START_ANGLE);
-
-  lcdInit();
-  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN-LOOP v2"));
-  delay(800);
-
-  if (!homeOk) lcdMessage(F("IK/ANGLE ERROR"), F("Check geometry"));
-  else         lcdMessage(F("ROBOT READY"), F("Manual mode"));
+  servoWrist.attach(WRIST_PIN);\n\n  // Do not command a Cartesian home move at power-up. The operator must\n  // initiate movement deliberately after checking the mechanism.\n  lcdInit();\n  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN-LOOP v2"));
 }
 
 void loop() {
   handleKeypad();
+  updateManualMotion();
   updatePlayback();
   updateLCD();
 }
