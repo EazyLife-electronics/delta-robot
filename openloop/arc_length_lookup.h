@@ -12,6 +12,11 @@ struct PathArcLookup {
   bool valid;
 };
 
+
+bool pathArcLookupFinite(float value) {
+  return value == value && fabsf(value) <= 1.0e20f;
+}
+
 void pathArcLookupClear(PathArcLookup &lookup) {
   lookup.count = 0;
   lookup.valid = false;
@@ -32,7 +37,16 @@ bool pathArcLookupBuild(const CartesianPathSegment &segment,
       !(flatnessTolerance == flatnessTolerance) ||
       !(balanceTolerance == balanceTolerance) ||
       fabsf(flatnessTolerance) > 1.0e20f ||
-      fabsf(balanceTolerance) > 1.0e20f) {
+      fabsf(balanceTolerance) > 1.0e20f ||
+      !pathArcLookupFinite(segment.startX) ||
+      !pathArcLookupFinite(segment.startY) ||
+      !pathArcLookupFinite(segment.startZ) ||
+      !pathArcLookupFinite(segment.controlX) ||
+      !pathArcLookupFinite(segment.controlY) ||
+      !pathArcLookupFinite(segment.controlZ) ||
+      !pathArcLookupFinite(segment.endX) ||
+      !pathArcLookupFinite(segment.endY) ||
+      !pathArcLookupFinite(segment.endZ)) {
     return false;
   }
 
@@ -62,6 +76,12 @@ bool pathArcLookupBuild(const CartesianPathSegment &segment,
       float chord=pathPointDistance(x0,y0,z0,x1,y1,z1);
       float excess=left+right-chord;
       float balance=fabsf(left-right);
+      if (!pathArcLookupFinite(left) || !pathArcLookupFinite(right) ||
+          !pathArcLookupFinite(chord) || !pathArcLookupFinite(excess) ||
+          !pathArcLookupFinite(balance)) {
+        pathArcLookupClear(lookup);
+        return false;
+      }
 
       if (excess > flatnessTolerance ||
           balance > balanceTolerance) {
@@ -94,6 +114,10 @@ bool pathArcLookupBuild(const CartesianPathSegment &segment,
       return false;
     }
     lookup.distance[i]=lookup.distance[i-1]+step;
+    if (!pathArcLookupFinite(lookup.distance[i])) {
+      pathArcLookupClear(lookup);
+      return false;
+    }
   }
 
   if (lookup.count < 2 ||
