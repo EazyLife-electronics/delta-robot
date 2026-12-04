@@ -171,3 +171,7 @@ bool compositePathSample(const CartesianPathSegment *segments, byte count,
   }
   return true;
 }
+
+
+// Adaptive lookup is isolated and not yet connected to playback sampling.
+#include "arc_length_lookup.h"
