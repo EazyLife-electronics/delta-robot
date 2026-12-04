@@ -67,7 +67,10 @@ be used directly as the S-curve position.
 ## Arc-length approximation: offline accuracy check
 
 An offline numerical comparison was run against high-accuracy numerical
-integration of the quadratic Bezier speed function. Five representative
+integration of the quadratic Bezier speed function. A host-side prototype of
+the adaptive midpoint-refinement rule was also exercised on representative
+and demanding shapes. This validates the numerical approach at prototype
+level, not the compiled AVR implementation. Five representative
 planar shapes were checked: a symmetric 90-degree bend, a shallow bend, a
 tight U-like bend, an asymmetric high-curvature bend, and a near-stationary
 parameter case. The test compared both total-length underestimation and the
@@ -151,9 +154,21 @@ For each candidate, record:
 - maximum node count and exact table bytes;
 - behaviour when the node cap is reached or a segment is nearly degenerate.
 
-The adaptive method should be compared against the 16-interval uniform lookup,
-not only against the current recompute-every-sample implementation. Accuracy
-must be checked at the requested scalar distances, not merely at table nodes.
+The adaptive prototype was compared with high-accuracy integration at 201
+normalized progress samples. With both tolerances set to 0.1 mm, a representative
+90-degree quadratic accepted at 15 nodes with approximately 0.0816% total-length
+error and 0.0558% maximum normalized mapping error. A shallow quadratic accepted
+at 5 nodes with approximately 0.0406% length error and 0.0461% mapping error.
+More demanding high-curvature/asymmetric cases exceeded the 17-node cap and
+were rejected. These are host-side prototype observations, not a formal error
+bound, an exhaustive curve survey, or measurements from the Nano. The actual
+C++ helper still requires a dedicated numerical harness before integration.
+
+The adaptive method should also be compared against the 16-interval uniform
+lookup, not only against the current recompute-every-sample implementation.
+Accuracy must be checked at requested scalar distances, not merely at table
+nodes. The current helper's midpoint flatness/balance tests are heuristic
+refinement criteria, not a guaranteed global error bound.
 
 ### ATmega328P execution and SRAM measurement plan
 
@@ -175,6 +190,17 @@ No measured Nano timing or SRAM result exists yet. The values above are
 structural estimates only. This analysis does not authorize playback
 integration; workspace/IK preflight, adjacent-trim overlap checks, and
 curvature-aware dynamics remain separate blockers.
+
+## Current adaptive helper review notes
+
+The draft helper now uses the lookup arrays themselves as insertion-based
+refinement workspace, so it does not need a separate temporary subdivision
+stack. The two firmware copies must remain byte-for-byte identical. Invalid
+lookup/sample inputs return without producing a motion sample; the sampler
+initializes output coordinates to the curve start on those failure paths.
+The helper remains isolated and is not used by playback. Tolerance values must
+be finite and positive. The 17-node limit is a hard resource cap; reaching it
+rejects the curve.
 
 ## Reachability and runtime checks
 
