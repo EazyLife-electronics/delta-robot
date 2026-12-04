@@ -78,6 +78,25 @@ float compositePathLength(const CartesianPathSegment *segments, byte count) {
   return total;
 }
 
+// Checks ordered segment geometry and continuity. This does not perform
+// workspace/IK validation; the playback preflight and runtime guards must do so.
+bool compositePathValidate(const CartesianPathSegment *segments, byte count,
+                           float joinTolerance) {
+  if (count == 0 || joinTolerance < 0.0f) return false;
+  for (byte i=0; i<count; i++) {
+    if (segments[i].type != PATH_SEGMENT_LINE &&
+        segments[i].type != PATH_SEGMENT_QUADRATIC) return false;
+    if (segments[i].length <= 0.01f) return false;
+    if (i > 0) {
+      float gap=pathPointDistance(segments[i-1].x1,segments[i-1].y1,
+                                  segments[i-1].z1,segments[i].x0,
+                                  segments[i].y0,segments[i].z0);
+      if (gap > joinTolerance) return false;
+    }
+  }
+  return true;
+}
+
 // Maps distance along one segment to XYZ. Quadratic Beziers use a bounded
 // 16-chord arc-length approximation; Bezier t is never treated as distance.
 bool pathSegmentSample(const CartesianPathSegment &segment, float distance,
