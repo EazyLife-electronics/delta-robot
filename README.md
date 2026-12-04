@@ -13,6 +13,15 @@ Arduino Nano firmware for the 5-servo Delta pick-and-place robot.
 Start with `openloop/openloop.ino` if you want the simpler open-loop version.
 Use `closed_loop/closed_loop.ino` for the feedback-supervisor development version. Feedback is monitor-only until real calibration values are configured; it does not run a competing PID or generate corrective servo pulses.
 
+## Motion profile
+
+Both firmware versions share a seven-phase jerk-limited S-curve planner. It
+limits Cartesian velocity, acceleration and jerk while keeping XYZ synchronized
+along a straight-line path. The default jerk limit is provisional and must be
+validated with the mechanism unloaded and at conservative speed before tuning
+upward. Cartesian limits do not automatically guarantee safe individual servo
+speeds throughout the Delta workspace.
+
 ## Hardware notes
 
 - Arduino Nano (ATmega328P)
