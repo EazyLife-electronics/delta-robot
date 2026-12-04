@@ -9,6 +9,9 @@ Servo servoA, servoB, servoC, servoGripper, servoWrist;
 
 // Current commanded tip position (mm)
 float targetX = 0, targetY = 0, targetZ = -150;
+bool deltaServosAttached = false;
+bool gripperAttached = false;
+bool wristAttached = false;
 
 const float TAN30  = 0.57735026919f;
 const float SIN120 = 0.86602540378f;
@@ -67,6 +70,13 @@ int angleToUs(byte i, float angleDeg) {
 bool moveToXYZ(float x, float y, float z) {
   float a, b, c;
   if (!insideWorkspace(x, y, z) || !deltaIK(x, y, z, a, b, c)) return false;
+  // Attach only when the first valid motion is actually commanded.
+  if (!deltaServosAttached) {
+    servoA.attach(SERVO_A_PIN, SERVO_US_MIN, SERVO_US_MAX);
+    servoB.attach(SERVO_B_PIN, SERVO_US_MIN, SERVO_US_MAX);
+    servoC.attach(SERVO_C_PIN, SERVO_US_MIN, SERVO_US_MAX);
+    deltaServosAttached = true;
+  }
   servoA.writeMicroseconds(angleToUs(0, a));
   servoB.writeMicroseconds(angleToUs(1, b));
   servoC.writeMicroseconds(angleToUs(2, c));
@@ -80,10 +90,12 @@ int wristAngle   = WRIST_START_ANGLE;
 
 void setGripper(int angle) {
   gripperAngle = constrain(angle, GRIPPER_MIN_ANGLE, GRIPPER_MAX_ANGLE);
+  if (!gripperAttached) { servoGripper.attach(GRIPPER_PIN); gripperAttached = true; }
   servoGripper.write(gripperAngle);
 }
 
 void setWrist(int angle) {
   wristAngle = constrain(angle, WRIST_MIN_ANGLE, WRIST_MAX_ANGLE);
+  if (!wristAttached) { servoWrist.attach(WRIST_PIN); wristAttached = true; }
   servoWrist.write(wristAngle);
 }
