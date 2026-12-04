@@ -4,7 +4,6 @@
 // No heap allocation, recursion, delay(), or blocking waits.
 
 #define PATH_ARC_LOOKUP_MAX_NODES 17
-#define PATH_ARC_LOOKUP_MAX_STACK 16
 
 struct PathArcLookup {
   float t[PATH_ARC_LOOKUP_MAX_NODES];
@@ -18,7 +17,7 @@ void pathArcLookupClear(PathArcLookup &lookup) {
   lookup.valid = false;
 }
 
-// Builds a piecewise chord-length table using bounded depth-first subdivision.
+// Builds a piecewise chord-length table using bounded iterative refinement.
 // A leaf is accepted only when both its chord excess and midpoint distance
 // imbalance are within caller-supplied tolerances. These are numerical
 // approximation controls, not motion-safety limits.
@@ -29,7 +28,11 @@ bool pathArcLookupBuild(const CartesianPathSegment &segment,
   pathArcLookupClear(lookup);
 
   if (segment.type != PATH_SEGMENT_QUADRATIC ||
-      flatnessTolerance <= 0.0f || balanceTolerance <= 0.0f) {
+      flatnessTolerance <= 0.0f || balanceTolerance <= 0.0f ||
+      !(flatnessTolerance == flatnessTolerance) ||
+      !(balanceTolerance == balanceTolerance) ||
+      fabsf(flatnessTolerance) > 1.0e20f ||
+      fabsf(balanceTolerance) > 1.0e20f) {
     return false;
   }
 
@@ -111,7 +114,11 @@ bool pathArcLookupSample(const CartesianPathSegment &segment,
                          const PathArcLookup &lookup,
                          float distance,
                          float &x, float &y, float &z) {
-  if (!lookup.valid || lookup.count < 2) return false;
+  if (!lookup.valid || lookup.count < 2 ||
+      !(distance == distance) || fabsf(distance) > 1.0e20f) {
+    pathQuadraticPoint(segment,0.0f,x,y,z);
+    return false;
+  }
 
   byte last = lookup.count - 1;
   if (distance <= 0.0f) {
@@ -128,7 +135,10 @@ bool pathArcLookupSample(const CartesianPathSegment &segment,
       float d0 = lookup.distance[i-1];
       float d1 = lookup.distance[i];
       float span = d1 - d0;
-      if (span <= 0.000001f) return false;
+      if (span <= 0.000001f) {
+        pathQuadraticPoint(segment,0.0f,x,y,z);
+        return false;
+      }
       float fraction = (distance - d0) / span;
       float t = lookup.t[i-1] +
         (lookup.t[i] - lookup.t[i-1]) * fraction;
