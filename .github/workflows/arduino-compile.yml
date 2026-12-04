@@ -33,3 +33,5 @@ jobs:
         run: arduino-cli compile --fqbn arduino:avr:nano closed_loop/tools/calibrate_feedback
       - name: Compile servo pulse calibration utility
         run: arduino-cli compile --fqbn arduino:avr:nano closed_loop/tools/calibrate_servos
+      - name: Compile arc-length Nano benchmark
+        run: arduino-cli compile --fqbn arduino:avr:nano tools/arc_length_benchmark
