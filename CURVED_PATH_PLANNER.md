@@ -2,9 +2,15 @@
 
 ## Status
 
-Design specification only. The current firmware still uses straight-line,
+Architecture and extraction in progress. The current firmware still uses straight-line,
 rest-to-rest S-curves. The quadratic corner helper in each firmware folder is
 geometry groundwork and is not enabled by playback.
+
+The scalar seven-phase distance profile has now been extracted into
+`openloop/distance_scurve.h` and `closed_loop/distance_scurve.h`. The existing
+`motion.h` modules are thin Cartesian adapters around that profile. This is a
+structural refactor only: straight-line interpolation, timing inputs, endpoint
+rest conditions, and playback behaviour are intended to remain unchanged.
 
 ## Required behaviour
 
@@ -105,8 +111,9 @@ playback sampling must continue to use the existing millis() scheduler.
 
 ## Implementation sequence
 
-1. Extract a scalar distance S-curve planner without changing existing
-   straight-line behaviour.
+1. [In progress] Extract a scalar distance S-curve planner without changing
+   existing straight-line behaviour. The reusable profile module and Cartesian
+   adapter are now separated; CI and regression checks are pending.
 2. Add a composite path sampler for line + quadratic portions, with
    arc-length mapping.
 3. Add a bounded preflight validator and overlap checks.
