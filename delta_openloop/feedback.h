@@ -107,10 +107,10 @@ void feedbackSetTarget(byte axis, float targetAngle) {
   if (axis >= FEEDBACK_AXIS_COUNT) return;
   FeedbackAxis &fb = feedbackAxis[axis];
   if (!fb.hasTarget || fabsf(fb.targetAngle - targetAngle) >= 0.5f) {
-    fb.targetAngle = targetAngle;
     fb.targetChangedMs = millis();
     fb.errorSinceMs = 0;
   }
+  fb.targetAngle = targetAngle;
   fb.hasTarget = true;
 }
 
@@ -127,7 +127,8 @@ void feedbackSampleAxis(byte axis) {
   fb.referenceRaw = analogRead(FEEDBACK_REF_PIN[axis]);
 
   if (fb.referenceRaw < 40 || fb.wiperRaw < 2 || fb.wiperRaw > 1021) {
-    fb.status = FEEDBACK_SENSOR_ERROR;
+    fb.status = feedbackCalibration[axis].enabled
+      ? FEEDBACK_SENSOR_ERROR : FEEDBACK_UNCALIBRATED;
     fb.hasSample = false;
     fb.errorSinceMs = 0;
     return;
@@ -137,7 +138,8 @@ void feedbackSampleAxis(byte axis) {
 
   // A valid potentiometer wiper should remain between its reference rails.
   if (fb.ratio < 0.01f || fb.ratio > 0.99f) {
-    fb.status = FEEDBACK_SENSOR_ERROR;
+    fb.status = feedbackCalibration[axis].enabled
+      ? FEEDBACK_SENSOR_ERROR : FEEDBACK_UNCALIBRATED;
     fb.hasSample = false;
     fb.errorSinceMs = 0;
     return;
@@ -262,12 +264,17 @@ bool feedbackAllAxesInTolerance() {
   return true;
 }
 
-bool feedbackAnyAxisFault() {
+int8_t feedbackFaultAxis() {
   for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
-    if (feedbackAxis[i].status == FEEDBACK_FAULT ||
-        feedbackAxis[i].status == FEEDBACK_SENSOR_ERROR) return true;
+    if (feedbackCalibration[i].enabled &&
+        (feedbackAxis[i].status == FEEDBACK_FAULT ||
+         feedbackAxis[i].status == FEEDBACK_SENSOR_ERROR)) return (int8_t)i;
   }
-  return false;
+  return -1;
+}
+
+bool feedbackAnyAxisFault() {
+  return feedbackFaultAxis() >= 0;
 }
 
 byte feedbackGetStatus(byte axis) {
