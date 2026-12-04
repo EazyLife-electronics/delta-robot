@@ -22,6 +22,19 @@ validated with the mechanism unloaded and at conservative speed before tuning
 upward. Cartesian limits do not automatically guarantee safe individual servo
 speeds throughout the Delta workspace.
 
+
+## Joint-space demand monitoring
+
+Both firmware versions estimate peak commanded servo-axis velocity, acceleration,
+and jerk from successive inverse-kinematics setpoints during each Cartesian move.
+The peaks are printed to Serial at 115200 baud after a completed move. These are
+finite-difference command-demand estimates, not measurements of actual shaft
+motion and not validated MG996R limits. They are intended to reveal how the
+Delta geometry transforms a smooth Cartesian path into individual joint demands.
+No movement is automatically slowed or rejected by this monitor. Do not treat
+its output as a certified safe operating envelope; compare it with measured
+servo capability and feedback traces during unloaded commissioning.
+
 ## Hardware notes
 
 - Arduino Nano (ATmega328P)
