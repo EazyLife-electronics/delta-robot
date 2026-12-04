@@ -143,16 +143,22 @@ bool feedbackConfigureAxis3Point(byte axis,
                                  float ratioAtMin, float ratioAtMid, float ratioAtMax,
                                  float angleAtMin, float angleAtMid, float angleAtMax) {
   if (axis >= FEEDBACK_AXIS_COUNT) return false;
-  if (!feedbackConfigureAxis(axis, ratioAtMin, ratioAtMax, angleAtMin, angleAtMax))
-    return false;
+
+  // Validate every point before changing the active calibration. A rejected
+  // update must never disable or overwrite a previously working mapping.
+  if (ratioAtMin < 0.02f || ratioAtMin > 0.98f ||
+      ratioAtMax < 0.02f || ratioAtMax > 0.98f ||
+      fabsf(ratioAtMax - ratioAtMin) < 0.05f ||
+      angleAtMax <= angleAtMin) return false;
 
   float ratioLow = ratioAtMin < ratioAtMax ? ratioAtMin : ratioAtMax;
   float ratioHigh = ratioAtMin > ratioAtMax ? ratioAtMin : ratioAtMax;
   if (ratioAtMid <= ratioLow || ratioAtMid >= ratioHigh ||
-      angleAtMid <= angleAtMin || angleAtMid >= angleAtMax) {
-    feedbackCalibration[axis].enabled = false;
+      angleAtMid <= angleAtMin || angleAtMid >= angleAtMax) return false;
+
+  // Endpoint validation is now guaranteed to pass, so commit the new mapping.
+  if (!feedbackConfigureAxis(axis, ratioAtMin, ratioAtMax, angleAtMin, angleAtMax))
     return false;
-  }
 
   feedbackCalibration[axis].ratioAtMid = ratioAtMid;
   feedbackCalibration[axis].angleAtMid = angleAtMid;
