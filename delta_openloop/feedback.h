@@ -25,14 +25,17 @@ const unsigned long FEEDBACK_SAMPLE_MS = 10;   // 100 Hz
 const byte FEEDBACK_FILTER_SHIFT = 2;           // 1/4 new + 3/4 previous
 const float FEEDBACK_WARNING_DEG = 8.0f;
 const float FEEDBACK_FAULT_DEG = 15.0f;
-const unsigned long FEEDBACK_FAULT_CONFIRM_MS = 250;
-const unsigned long FEEDBACK_STARTUP_GRACE_MS = 500;
+const unsigned long FEEDBACK_TARGET_SETTLE_MS = 400;
+const unsigned long FEEDBACK_FAULT_CONFIRM_MS = 500;
+const unsigned long FEEDBACK_STARTUP_GRACE_MS = 700;
+const unsigned long FEEDBACK_REPORT_MS = 1000;
 
 const byte FEEDBACK_UNCALIBRATED = 0;
 const byte FEEDBACK_OK = 1;
 const byte FEEDBACK_WARNING = 2;
 const byte FEEDBACK_FAULT = 3;
 const byte FEEDBACK_SENSOR_ERROR = 4;
+const byte FEEDBACK_SETTLING = 5;
 
 struct FeedbackCalibration {
   float ratioAtMin;
@@ -51,6 +54,7 @@ struct FeedbackAxis {
   float targetAngle;
   float errorDeg;
   unsigned long errorSinceMs;
+  unsigned long targetChangedMs;
   bool hasSample;
   bool hasTarget;
   byte status;
@@ -65,6 +69,7 @@ FeedbackCalibration feedbackCalibration[3] = {
 FeedbackAxis feedbackAxis[3];
 unsigned long feedbackLastSampleMs = 0;
 unsigned long feedbackStartedMs = 0;
+unsigned long feedbackLastReportMs = 0;
 
 void feedbackBegin(unsigned long nowMs) {
   feedbackStartedMs = nowMs;
@@ -75,6 +80,7 @@ void feedbackBegin(unsigned long nowMs) {
     feedbackAxis[i].hasSample = false;
     feedbackAxis[i].hasTarget = false;
     feedbackAxis[i].errorSinceMs = 0;
+    feedbackAxis[i].targetChangedMs = nowMs;
   }
 }
 
@@ -99,8 +105,13 @@ bool feedbackConfigureAxis(byte axis, float ratioAtMin, float ratioAtMax,
 
 void feedbackSetTarget(byte axis, float targetAngle) {
   if (axis >= FEEDBACK_AXIS_COUNT) return;
-  feedbackAxis[axis].targetAngle = targetAngle;
-  feedbackAxis[axis].hasTarget = true;
+  FeedbackAxis &fb = feedbackAxis[axis];
+  if (!fb.hasTarget || fabsf(fb.targetAngle - targetAngle) >= 0.5f) {
+    fb.targetAngle = targetAngle;
+    fb.targetChangedMs = millis();
+    fb.errorSinceMs = 0;
+  }
+  fb.hasTarget = true;
 }
 
 float feedbackRatioToAngle(byte axis, float ratio) {
@@ -156,6 +167,14 @@ void feedbackSampleAxis(byte axis) {
     return;
   }
 
+  // Ignore transient tracking lag while the commanded trajectory is moving.
+  // Evaluate following error only after this axis' target has settled.
+  if (millis() - fb.targetChangedMs < FEEDBACK_TARGET_SETTLE_MS) {
+    fb.status = FEEDBACK_SETTLING;
+    fb.errorSinceMs = 0;
+    return;
+  }
+
   fb.errorDeg = fb.targetAngle - fb.measuredAngle;
   float absError = fabs(fb.errorDeg);
 
@@ -178,15 +197,56 @@ void feedbackSampleAxis(byte axis) {
 }
 
 // Nonblocking update. Returns true when a new feedback sample was taken.
+void feedbackPrintDiagnostics() {
+  Serial.println(F("FB axis raw/ref angle target error status"));
+  for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
+    FeedbackAxis &fb = feedbackAxis[i];
+    Serial.print((char)('A' + i));
+    Serial.print(' ');
+    Serial.print(fb.wiperRaw);
+    Serial.print('/');
+    Serial.print(fb.referenceRaw);
+    Serial.print(' ');
+    if (fb.hasSample && feedbackCalibration[i].enabled) {
+      Serial.print(fb.measuredAngle, 1);
+    } else {
+      Serial.print(F("--"));
+    }
+    Serial.print(' ');
+    if (fb.hasTarget) Serial.print(fb.targetAngle, 1);
+    else Serial.print(F("--"));
+    Serial.print(' ');
+    if (fb.hasTarget && fb.hasSample && feedbackCalibration[i].enabled)
+      Serial.print(fb.errorDeg, 1);
+    else Serial.print(F("--"));
+    Serial.print(' ');
+    switch (fb.status) {
+      case FEEDBACK_OK: Serial.println(F("OK")); break;
+      case FEEDBACK_WARNING: Serial.println(F("WARNING")); break;
+      case FEEDBACK_FAULT: Serial.println(F("FAULT")); break;
+      case FEEDBACK_SENSOR_ERROR: Serial.println(F("SENSOR_ERROR")); break;
+      case FEEDBACK_SETTLING: Serial.println(F("SETTLING")); break;
+      default: Serial.println(F("UNCALIBRATED")); break;
+    }
+  }
+}
+
+// Nonblocking update. Returns true when a new feedback sample was taken.
 bool feedbackUpdate(unsigned long nowMs) {
-  if (nowMs - feedbackLastSampleMs < FEEDBACK_SAMPLE_MS) return false;
-  feedbackLastSampleMs = nowMs;
+  if (nowMs - feedbackLastSampleMs >= FEEDBACK_SAMPLE_MS) {
+    feedbackLastSampleMs = nowMs;
 
   // Sample one axis per call to spread ADC work across loop iterations.
   static byte nextAxis = 0;
   feedbackSampleAxis(nextAxis);
   nextAxis++;
-  if (nextAxis >= FEEDBACK_AXIS_COUNT) nextAxis = 0;
+    if (nextAxis >= FEEDBACK_AXIS_COUNT) nextAxis = 0;
+  }
+
+  if (nowMs - feedbackLastReportMs >= FEEDBACK_REPORT_MS) {
+    feedbackLastReportMs = nowMs;
+    feedbackPrintDiagnostics();
+  }
   return true;
 }
 
