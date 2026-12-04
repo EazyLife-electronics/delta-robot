@@ -129,8 +129,10 @@ The peak error is also retained in the monitor state for later diagnostics.
 The marker clears when the error returns inside the warning band or reverses
 direction long enough to restart the persistence count.
 
-This observer deliberately does not issue a pulse correction or stop motion.
-It gives us evidence to review after hardware calibration: whether lag is
+The response classifier deliberately does not issue a pulse correction.
+`WAIT_FOR_SETTLE` corresponds to a moving/settling or warning state;
+`STOP_SENSOR` and `STOP_TRACKING` identify conditions already handled by the
+existing safety latch. The labels give us evidence to review after hardware calibration: whether lag is
 repeatable, which axis exhibits it, its direction, and how large it becomes.
 Only after collecting real movement traces should we decide whether a bounded
 supervisory correction is justified.
