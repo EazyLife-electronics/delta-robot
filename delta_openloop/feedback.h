@@ -1,0 +1,201 @@
+#pragma once
+/*
+  Delta MG996R feedback supervisor foundation.
+
+  This module is intentionally monitor-only. It does NOT generate servo
+  commands and does NOT fight the MG996R's internal position controller.
+
+  Call feedbackBegin() once in setup(), then feedbackUpdate(millis()) from
+  loop(). After each axis is calibrated, call feedbackSetTarget(axis, angle)
+  whenever a new IK servo target is issued.
+
+  Calibration values are feedback ratios measured at the two safe mechanical
+  endpoints. Do not enable an axis until its values have been measured.
+*/
+
+#include <Arduino.h>
+#include <math.h>
+
+const byte FEEDBACK_AXIS_COUNT = 3;
+const byte FEEDBACK_A_PIN[3] = { A0, A2, A4 }; // potentiometer wiper
+const byte FEEDBACK_REF_PIN[3] = { A1, A3, A5 }; // potentiometer reference
+
+// Tune only after collecting real sensor measurements.
+const unsigned long FEEDBACK_SAMPLE_MS = 10;   // 100 Hz
+const byte FEEDBACK_FILTER_SHIFT = 2;           // 1/4 new + 3/4 previous
+const float FEEDBACK_WARNING_DEG = 8.0f;
+const float FEEDBACK_FAULT_DEG = 15.0f;
+const unsigned long FEEDBACK_FAULT_CONFIRM_MS = 250;
+const unsigned long FEEDBACK_STARTUP_GRACE_MS = 500;
+
+const byte FEEDBACK_UNCALIBRATED = 0;
+const byte FEEDBACK_OK = 1;
+const byte FEEDBACK_WARNING = 2;
+const byte FEEDBACK_FAULT = 3;
+const byte FEEDBACK_SENSOR_ERROR = 4;
+
+struct FeedbackCalibration {
+  float ratioAtMin;
+  float ratioAtMax;
+  float angleAtMin;
+  float angleAtMax;
+  bool enabled;
+};
+
+struct FeedbackAxis {
+  int wiperRaw;
+  int referenceRaw;
+  float ratio;
+  float filteredRatio;
+  float measuredAngle;
+  float targetAngle;
+  float errorDeg;
+  unsigned long errorSinceMs;
+  bool hasSample;
+  bool hasTarget;
+  byte status;
+};
+
+FeedbackCalibration feedbackCalibration[3] = {
+  { 0.0f, 0.0f, 10.0f, 170.0f, false },
+  { 0.0f, 0.0f, 10.0f, 170.0f, false },
+  { 0.0f, 0.0f, 10.0f, 170.0f, false }
+};
+
+FeedbackAxis feedbackAxis[3];
+unsigned long feedbackLastSampleMs = 0;
+unsigned long feedbackStartedMs = 0;
+
+void feedbackBegin(unsigned long nowMs) {
+  feedbackStartedMs = nowMs;
+  feedbackLastSampleMs = nowMs;
+  for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
+    feedbackAxis[i].status = feedbackCalibration[i].enabled
+      ? FEEDBACK_SENSOR_ERROR : FEEDBACK_UNCALIBRATED;
+    feedbackAxis[i].hasSample = false;
+    feedbackAxis[i].hasTarget = false;
+    feedbackAxis[i].errorSinceMs = 0;
+  }
+}
+
+// Replace calibration only with measured endpoint ratios.
+bool feedbackConfigureAxis(byte axis, float ratioAtMin, float ratioAtMax,
+                           float angleAtMin, float angleAtMax) {
+  if (axis >= FEEDBACK_AXIS_COUNT) return false;
+  if (ratioAtMin < 0.02f || ratioAtMin > 0.98f ||
+      ratioAtMax < 0.02f || ratioAtMax > 0.98f) return false;
+  if (fabs(ratioAtMax - ratioAtMin) < 0.05f) return false;
+  if (angleAtMax <= angleAtMin) return false;
+
+  feedbackCalibration[axis].ratioAtMin = ratioAtMin;
+  feedbackCalibration[axis].ratioAtMax = ratioAtMax;
+  feedbackCalibration[axis].angleAtMin = angleAtMin;
+  feedbackCalibration[axis].angleAtMax = angleAtMax;
+  feedbackCalibration[axis].enabled = true;
+  feedbackAxis[axis].status = FEEDBACK_SENSOR_ERROR;
+  feedbackAxis[axis].hasSample = false;
+  return true;
+}
+
+void feedbackSetTarget(byte axis, float targetAngle) {
+  if (axis >= FEEDBACK_AXIS_COUNT) return;
+  feedbackAxis[axis].targetAngle = targetAngle;
+  feedbackAxis[axis].hasTarget = true;
+}
+
+float feedbackRatioToAngle(byte axis, float ratio) {
+  FeedbackCalibration &cal = feedbackCalibration[axis];
+  float fraction = (ratio - cal.ratioAtMin) /
+                  (cal.ratioAtMax - cal.ratioAtMin);
+  return cal.angleAtMin + fraction * (cal.angleAtMax - cal.angleAtMin);
+}
+
+void feedbackSampleAxis(byte axis) {
+  FeedbackAxis &fb = feedbackAxis[axis];
+  fb.wiperRaw = analogRead(FEEDBACK_A_PIN[axis]);
+  fb.referenceRaw = analogRead(FEEDBACK_REF_PIN[axis]);
+
+  if (fb.referenceRaw < 40 || fb.wiperRaw < 2 || fb.wiperRaw > 1021) {
+    fb.status = FEEDBACK_SENSOR_ERROR;
+    fb.hasSample = false;
+    fb.errorSinceMs = 0;
+    return;
+  }
+
+  fb.ratio = (float)fb.wiperRaw / (float)fb.referenceRaw;
+
+  // A valid potentiometer wiper should remain between its reference rails.
+  if (fb.ratio < 0.01f || fb.ratio > 0.99f) {
+    fb.status = FEEDBACK_SENSOR_ERROR;
+    fb.hasSample = false;
+    fb.errorSinceMs = 0;
+    return;
+  }
+
+  if (!fb.hasSample) {
+    fb.filteredRatio = fb.ratio;
+    fb.hasSample = true;
+  } else {
+    fb.filteredRatio += (fb.ratio - fb.filteredRatio) /
+                        (float)(1 << FEEDBACK_FILTER_SHIFT);
+  }
+
+  if (!feedbackCalibration[axis].enabled) {
+    fb.status = FEEDBACK_UNCALIBRATED;
+    return;
+  }
+
+  fb.measuredAngle = feedbackRatioToAngle(axis, fb.filteredRatio);
+  if (fb.measuredAngle < -20.0f || fb.measuredAngle > 200.0f) {
+    fb.status = FEEDBACK_SENSOR_ERROR;
+    return;
+  }
+
+  if (!fb.hasTarget) {
+    fb.status = FEEDBACK_OK;
+    return;
+  }
+
+  fb.errorDeg = fb.targetAngle - fb.measuredAngle;
+  float absError = fabs(fb.errorDeg);
+
+  if (absError <= FEEDBACK_WARNING_DEG) {
+    fb.status = FEEDBACK_OK;
+    fb.errorSinceMs = 0;
+  } else if (absError <= FEEDBACK_FAULT_DEG) {
+    fb.status = FEEDBACK_WARNING;
+    fb.errorSinceMs = 0;
+  } else {
+    unsigned long now = millis();
+    if (fb.errorSinceMs == 0) fb.errorSinceMs = now;
+    if (now - fb.errorSinceMs >= FEEDBACK_FAULT_CONFIRM_MS &&
+        now - feedbackStartedMs >= FEEDBACK_STARTUP_GRACE_MS) {
+      fb.status = FEEDBACK_FAULT;
+    } else {
+      fb.status = FEEDBACK_WARNING;
+    }
+  }
+}
+
+// Nonblocking update. Returns true when a new feedback sample was taken.
+bool feedbackUpdate(unsigned long nowMs) {
+  if (nowMs - feedbackLastSampleMs < FEEDBACK_SAMPLE_MS) return false;
+  feedbackLastSampleMs = nowMs;
+
+  // Sample one axis per call to spread ADC work across loop iterations.
+  static byte nextAxis = 0;
+  feedbackSampleAxis(nextAxis);
+  nextAxis++;
+  if (nextAxis >= FEEDBACK_AXIS_COUNT) nextAxis = 0;
+  return true;
+}
+
+byte feedbackGetStatus(byte axis) {
+  if (axis >= FEEDBACK_AXIS_COUNT) return FEEDBACK_SENSOR_ERROR;
+  return feedbackAxis[axis].status;
+}
+
+float feedbackGetError(byte axis) {
+  if (axis >= FEEDBACK_AXIS_COUNT || !feedbackAxis[axis].hasSample) return 0.0f;
+  return feedbackAxis[axis].errorDeg;
+}
