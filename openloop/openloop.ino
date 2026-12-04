@@ -4,7 +4,7 @@
 
   Files:  config.h      all tunable numbers (geometry, calibration, speeds)
           kinematics.h  IK + microsecond servo output
-          motion.h      trapezoidal straight-line moves
+          motion.h      synchronized quintic-smoothstep Cartesian moves
           ui_lcd.h      low-traffic LCD layer
 
   3x3 keypad + FN layer, continuous gripper, record / playback.
