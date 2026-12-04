@@ -197,6 +197,7 @@ void manualMove(float dx, float dy, float dz) {
   float nx=endX + dx*s, ny=endY + dy*s, nz=endZ + dz*s;
   if (validXYZ(nx,ny,nz)) {
     motionPlan(startX,startY,startZ,nx,ny,nz,playbackSpeedMMs(),PLAY_ACCEL_MMS2,PLAY_JERK_MMS3,millis());
+    servoDemandReset();
     manualMotionActive=true;
     motionMode=MODE_TRAVEL;
     lastTickMs=0;
@@ -288,6 +289,7 @@ void beginEvent(byte idx) {
   moveStartX = targetX; moveStartY = targetY; moveStartZ = targetZ;
   motionPlan(moveStartX, moveStartY, moveStartZ, ex, ey, ez,
              playbackSpeedMMs(), PLAY_ACCEL_MMS2, PLAY_JERK_MMS3, millis());
+  servoDemandReset();
 
   if (mv.dist < 0.5f) {
     motionMode = MODE_ARRIVAL_SETTLE;
@@ -323,7 +325,11 @@ void updateManualMotion() {
   float x,y,z;
   bool done=motionSample((now-mv.t0)/1000.0f,x,y,z);
   if (!moveToXYZ(x,y,z)) { manualMotionActive=false; motionMode=MODE_IDLE; return; }
-  if (done) { manualMotionActive=false; motionMode=MODE_IDLE; }
+  if (done) {
+    servoDemandReport();
+    manualMotionActive=false;
+    motionMode=MODE_IDLE;
+  }
 }
 
 void updatePlayback() {
@@ -356,6 +362,7 @@ void updatePlayback() {
       return;
     }
     if (done) {
+      servoDemandReport();
       motionMode = MODE_ARRIVAL_SETTLE;
       modeStartMs = now;
     }

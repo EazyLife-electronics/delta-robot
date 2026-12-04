@@ -4,6 +4,7 @@
 #include <Servo.h>
 #include <math.h>
 #include "config.h"
+#include "servo_demand.h"
 #include "feedback.h"
 
 Servo servoA, servoB, servoC, servoGripper, servoWrist;
@@ -71,6 +72,7 @@ int angleToUs(byte i, float angleDeg) {
 bool moveToXYZ(float x, float y, float z) {
   float a, b, c;
   if (!insideWorkspace(x, y, z) || !deltaIK(x, y, z, a, b, c)) return false;
+  servoDemandUpdate(a,b,c,millis());
   // Attach only when the first valid motion is actually commanded.
   if (!deltaServosAttached) {
     servoA.attach(SERVO_A_PIN, SERVO_US_MIN, SERVO_US_MAX);
