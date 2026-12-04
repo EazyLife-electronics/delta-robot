@@ -534,11 +534,20 @@ void setup() {
 
   // Servos remain detached at power-up. The first valid movement/action
   // attaches only the required servo group and sends its first command.
+  Serial.begin(115200);
+  feedbackBegin(millis());
+
+  // After measuring the endpoint ratios, configure each axis here:
+  // feedbackConfigureAxis(0, A_RATIO_AT_MIN, A_RATIO_AT_MAX, 10.0f, 170.0f);
+  // feedbackConfigureAxis(1, B_RATIO_AT_MIN, B_RATIO_AT_MAX, 10.0f, 170.0f);
+  // feedbackConfigureAxis(2, C_RATIO_AT_MIN, C_RATIO_AT_MAX, 10.0f, 170.0f);
+
   lcdInit();
-  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN-LOOP v2"));
+  lcdMessage(F("EAZY DELTA 5AX"), F("FEEDBACK READY"));
 }
 
 void loop() {
+  feedbackUpdate(millis());
   handleKeypad();
   updateManualMotion();
   updatePlayback();
