@@ -29,8 +29,8 @@ void loop() {
       if (inputLength>=2) {
         char axis=inputLine[0];
         long pulse=atol(inputLine+1);
-        if (axis<'a'||axis>'c'||pulse<500||pulse>2500) {
-          Serial.println(F("Use a, b or c followed by 500..2500 us."));
+        if (axis<'a'||axis>'c'||pulse<1000||pulse>2000) {
+          Serial.println(F("Use a, b or c followed by 1000..2000 us."));
         } else {
           if (activeAxis!=axis) {
             if (axisServo.attached()) axisServo.detach();
