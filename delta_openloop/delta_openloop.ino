@@ -172,7 +172,7 @@ bool manualAllowed() {
 }
 
 void manualMove(float dx, float dy, float dz) {
-  if (!manualAllowed()) return;
+  if (playing || paused || (motionMode != MODE_IDLE && !manualMotionActive)) return;
   finalizeWristAction();
   finalizeGripperAction();
 
@@ -182,9 +182,18 @@ void manualMove(float dx, float dy, float dz) {
   }
 
   float s = stepSizeMM();
-  float nx=targetX + dx*s, ny=targetY + dy*s, nz=targetZ + dz*s;
+  float startX=targetX, startY=targetY, startZ=targetZ;
+  float endX=targetX, endY=targetY, endZ=targetZ;
+  if (manualMotionActive) {
+    endX=mv.x1; endY=mv.y1; endZ=mv.z1;
+    float cx,cy,cz;
+    motionSample((millis()-mv.t0)/1000.0f,cx,cy,cz);
+    startX=cx; startY=cy; startZ=cz;
+    moveToXYZ(startX,startY,startZ);
+  }
+  float nx=endX + dx*s, ny=endY + dy*s, nz=endZ + dz*s;
   if (validXYZ(nx,ny,nz)) {
-    motionPlan(targetX,targetY,targetZ,nx,ny,nz,playbackSpeedMMs(),PLAY_ACCEL_MMS2,millis());
+    motionPlan(startX,startY,startZ,nx,ny,nz,playbackSpeedMMs(),PLAY_ACCEL_MMS2,millis());
     manualMotionActive=true;
     motionMode=MODE_TRAVEL;
     lastTickMs=0;
