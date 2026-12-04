@@ -233,13 +233,15 @@ void feedbackPrintDiagnostics() {
 
 // Nonblocking update. Returns true when a new feedback sample was taken.
 bool feedbackUpdate(unsigned long nowMs) {
+  bool sampled = false;
   if (nowMs - feedbackLastSampleMs >= FEEDBACK_SAMPLE_MS) {
     feedbackLastSampleMs = nowMs;
 
   // Sample one axis per call to spread ADC work across loop iterations.
   static byte nextAxis = 0;
-  feedbackSampleAxis(nextAxis);
-  nextAxis++;
+    feedbackSampleAxis(nextAxis);
+    nextAxis++;
+    sampled = true;
     if (nextAxis >= FEEDBACK_AXIS_COUNT) nextAxis = 0;
   }
 
@@ -247,7 +249,25 @@ bool feedbackUpdate(unsigned long nowMs) {
     feedbackLastReportMs = nowMs;
     feedbackPrintDiagnostics();
   }
+  return sampled;
+}
+
+bool feedbackAllAxesInTolerance() {
+  for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
+    if (!feedbackCalibration[i].enabled ||
+        !feedbackAxis[i].hasSample ||
+        !feedbackAxis[i].hasTarget ||
+        feedbackAxis[i].status != FEEDBACK_OK) return false;
+  }
   return true;
+}
+
+bool feedbackAnyAxisFault() {
+  for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
+    if (feedbackAxis[i].status == FEEDBACK_FAULT ||
+        feedbackAxis[i].status == FEEDBACK_SENSOR_ERROR) return true;
+  }
+  return false;
 }
 
 byte feedbackGetStatus(byte axis) {
