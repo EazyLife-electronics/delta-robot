@@ -146,7 +146,16 @@ int main() {
                 curve.name,lookup.count,lengthError*100.0,
                 adaptiveError*100.0,uniformError*100.0);
     if (!std::isfinite(lengthError) || !std::isfinite(adaptiveError) ||
-        !std::isfinite(uniformError)) failed=true;
+        !std::isfinite(uniformError)) {
+      failed=true;
+    }
+    // Accepted curves must stay below 0.1% normalized position error.
+    // Curves that cannot meet this bound within 17 nodes must be rejected.
+    if (adaptiveError > 0.001) {
+      std::fprintf(stderr,"%s: accepted lookup exceeded 0.1%% position-error limit\\n",
+                   curve.name);
+      failed=true;
+    }
   }
 
   CartesianPathSegment validSegment=makeSegment(curves[0]);
