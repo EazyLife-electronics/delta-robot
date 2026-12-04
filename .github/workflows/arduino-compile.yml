@@ -1,0 +1,25 @@
+name: Arduino compile
+
+on:
+  push:
+    branches: [main, feature/openloop-motion-upgrade]
+  pull_request:
+    branches: [main]
+
+jobs:
+  compile-openloop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install Arduino AVR core and libraries
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr
+          arduino-cli lib install Servo Keypad LiquidCrystal_I2C
+      - name: Compile open-loop Delta sketch (LCD disabled)
+        run: arduino-cli compile --fqbn arduino:avr:nano delta_openloop
+      - name: Compile open-loop Delta sketch (LCD enabled)
+        run: |
+          sed -i 's/#define ENABLE_LCD 0/#define ENABLE_LCD 1/' delta_openloop/config.h
+          arduino-cli compile --fqbn arduino:avr:nano delta_openloop
