@@ -61,6 +61,8 @@ bool fnHeld = false;
 enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
 bool manualMotionActive = false;
 MotionMode motionMode = MODE_IDLE;
+bool supervisorFaultLatched = false;
+int8_t supervisorFaultAxis = -1;
 float moveStartX, moveStartY, moveStartZ;
 unsigned long lastTickMs = 0, modeStartMs = 0;
 unsigned long lastManualMs = 0, lastWristMs = 0, lastGripperMs = 0, lastLcdMs = 0;
@@ -126,6 +128,31 @@ void updateLCD() {
   }
 }
 
+// -------------------- Feedback safety supervisor --------------------
+// A calibrated-axis fault freezes new trajectory commands. Servo outputs stay
+// attached and retain their last pulse command; we do not detach a loaded arm.
+void updateSafetySupervisor() {
+  if (supervisorFaultLatched) return;
+  int8_t faultAxis = feedbackFaultAxis();
+  if (faultAxis < 0) return;
+
+  supervisorFaultLatched = true;
+  supervisorFaultAxis = faultAxis;
+  playing = false;
+  paused = false;
+  recording = false;
+  manualMotionActive = false;
+  motionMode = MODE_IDLE;
+  playbackStartWristPending = false;
+  playbackStartGripperPending = false;
+  digitalWrite(FN_LED_PIN, HIGH);
+
+  Serial.print(F("SAFETY STOP: axis "));
+  Serial.println((char)('A' + faultAxis));
+  lcdMessage(F("SERVO FEEDBACK"), faultAxis == 0 ? F("AXIS A FAULT") :
+             (faultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
+}
+
 // -------------------- Recording helpers --------------------
 bool appendEvent(EventType type, int value, float x, float y, float z) {
   if (!recording || playing || paused) return false;
@@ -170,6 +197,7 @@ void recordMoveIfNeeded() {
 
 // -------------------- Manual control --------------------
 bool manualAllowed() {
+  if (supervisorFaultLatched) return false;
   // Allow a held jog key to re-plan from the interpolated position while moving.
   // Playback and pause always retain priority over manual input.
   return !playing && !paused &&
@@ -177,6 +205,7 @@ bool manualAllowed() {
 }
 
 void manualMove(float dx, float dy, float dz) {
+  if (supervisorFaultLatched) return;
   if (playing || paused || (motionMode != MODE_IDLE && !manualMotionActive)) return;
   finalizeWristAction();
   finalizeGripperAction();
@@ -243,6 +272,10 @@ void stopPlayback() {
 }
 
 void beginPlayback() {
+  if (supervisorFaultLatched) {
+    lcdMessage(F("SERVO FAULT"), F("Power cycle reset"));
+    return;
+  }
   if (recording) {
     finalizeMovementSegment();
     finalizeWristAction();
@@ -511,6 +544,10 @@ void handleKeypad() {
           recording = false;
           lcdMessage(F("RECORDING STOP"), F("Sequence saved"));
         }
+      } else if (supervisorFaultLatched) {
+        lcdMessage(F("SERVO FEEDBACK"),
+                   supervisorFaultAxis == 0 ? F("AXIS A FAULT") :
+                   (supervisorFaultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
       } else {
         finalizeMovementSegment();
         finalizeWristAction();
@@ -549,6 +586,7 @@ void setup() {
 
 void loop() {
   feedbackUpdate(millis());
+  updateSafetySupervisor();
   handleKeypad();
   updateManualMotion();
   updatePlayback();
