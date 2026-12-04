@@ -528,14 +528,8 @@ void setup() {
   keypad.setDebounceTime(DEBOUNCE_MS);
   keypad.setHoldTime(MANUAL_REPEAT_MS);
 
-  servoA.attach(SERVO_A_PIN, SERVO_US_MIN, SERVO_US_MAX);
-  servoB.attach(SERVO_B_PIN, SERVO_US_MIN, SERVO_US_MAX);
-  servoC.attach(SERVO_C_PIN, SERVO_US_MIN, SERVO_US_MAX);
-  servoGripper.attach(GRIPPER_PIN);
-  servoWrist.attach(WRIST_PIN);
-
-  // Do not command a Cartesian home move at power-up. The operator must
-  // initiate movement deliberately after checking the mechanism.
+  // Servos remain detached at power-up. The first valid movement/action
+  // attaches only the required servo group and sends its first command.
   lcdInit();
   lcdMessage(F("EAZY DELTA 5AX"), F("OPEN-LOOP v2"));
 }
