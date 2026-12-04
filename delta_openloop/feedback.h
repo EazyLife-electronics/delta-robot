@@ -56,6 +56,7 @@ struct FeedbackAxis {
   unsigned long errorSinceMs;
   unsigned long targetChangedMs;
   bool hasSample;
+  bool sampleAttempted;
   bool hasTarget;
   byte status;
 };
@@ -78,6 +79,7 @@ void feedbackBegin(unsigned long nowMs) {
     feedbackAxis[i].status = feedbackCalibration[i].enabled
       ? FEEDBACK_SENSOR_ERROR : FEEDBACK_UNCALIBRATED;
     feedbackAxis[i].hasSample = false;
+    feedbackAxis[i].sampleAttempted = false;
     feedbackAxis[i].hasTarget = false;
     feedbackAxis[i].errorSinceMs = 0;
     feedbackAxis[i].targetChangedMs = nowMs;
@@ -98,8 +100,9 @@ bool feedbackConfigureAxis(byte axis, float ratioAtMin, float ratioAtMax,
   feedbackCalibration[axis].angleAtMin = angleAtMin;
   feedbackCalibration[axis].angleAtMax = angleAtMax;
   feedbackCalibration[axis].enabled = true;
-  feedbackAxis[axis].status = FEEDBACK_SENSOR_ERROR;
+  feedbackAxis[axis].status = FEEDBACK_SETTLING;
   feedbackAxis[axis].hasSample = false;
+  feedbackAxis[axis].sampleAttempted = false;
   return true;
 }
 
@@ -123,6 +126,7 @@ float feedbackRatioToAngle(byte axis, float ratio) {
 
 void feedbackSampleAxis(byte axis) {
   FeedbackAxis &fb = feedbackAxis[axis];
+  fb.sampleAttempted = true;
   fb.wiperRaw = analogRead(FEEDBACK_A_PIN[axis]);
   fb.referenceRaw = analogRead(FEEDBACK_REF_PIN[axis]);
 
@@ -198,7 +202,7 @@ void feedbackSampleAxis(byte axis) {
   }
 }
 
-// Nonblocking update. Returns true when a new feedback sample was taken.
+// Print one compact diagnostic snapshot per second.
 void feedbackPrintDiagnostics() {
   Serial.println(F("FB axis raw/ref angle target error status"));
   for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
@@ -239,8 +243,8 @@ bool feedbackUpdate(unsigned long nowMs) {
   if (nowMs - feedbackLastSampleMs >= FEEDBACK_SAMPLE_MS) {
     feedbackLastSampleMs = nowMs;
 
-  // Sample one axis per call to spread ADC work across loop iterations.
-  static byte nextAxis = 0;
+    // Sample one axis per call to spread ADC work across loop iterations.
+    static byte nextAxis = 0;
     feedbackSampleAxis(nextAxis);
     nextAxis++;
     sampled = true;
@@ -268,7 +272,8 @@ int8_t feedbackFaultAxis() {
   for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
     if (feedbackCalibration[i].enabled &&
         (feedbackAxis[i].status == FEEDBACK_FAULT ||
-         feedbackAxis[i].status == FEEDBACK_SENSOR_ERROR)) return (int8_t)i;
+         (feedbackAxis[i].status == FEEDBACK_SENSOR_ERROR &&
+          feedbackAxis[i].sampleAttempted))) return (int8_t)i;
   }
   return -1;
 }
