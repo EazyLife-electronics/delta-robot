@@ -12,9 +12,11 @@ const byte GRIPPER_PIN = 9;
 const byte WRIST_PIN   = 10;
 const byte FN_LED_PIN  = 13;
 
-// -------------------- LCD --------------------
+// -------------------- Optional LCD --------------------
+// Set to 0 when the LCD/backpack is not installed; set to 1 to enable it.
+#define ENABLE_LCD 0
 const byte          LCD_ADDR            = 0x27;
-const unsigned long LCD_I2C_CLOCK       = 400000UL; // drop to 100000UL if the LCD shows garbage
+const unsigned long LCD_I2C_CLOCK       = 100000UL;
 const unsigned long LCD_ROW_INTERVAL_MS = 60;       // at most ONE row is rewritten per interval
 const unsigned long LCD_MESSAGE_MS      = 1200;     // how long pop-up messages stay on screen
 const bool          LCD_UPDATE_DURING_TRAVEL = false; // false = no I2C traffic while the arm is moving
