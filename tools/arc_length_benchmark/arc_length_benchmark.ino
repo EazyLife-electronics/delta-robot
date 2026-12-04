@@ -1,6 +1,6 @@
 // Standalone ATmega328P timing/RAM diagnostic for the adaptive arc lookup.
 // No servo outputs are attached or commanded by this sketch.
-#include "../../openloop/path_sampler.h"
+#include "path_sampler.h"
 
 extern char *__brkval;
 extern char __heap_start;
