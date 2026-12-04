@@ -168,7 +168,10 @@ void recordMoveIfNeeded() {
 
 // -------------------- Manual control --------------------
 bool manualAllowed() {
-  return !playing && !paused && !manualMotionActive && motionMode == MODE_IDLE;
+  // Allow a held jog key to re-plan from the interpolated position while moving.
+  // Playback and pause always retain priority over manual input.
+  return !playing && !paused &&
+         (manualMotionActive || motionMode == MODE_IDLE);
 }
 
 void manualMove(float dx, float dy, float dz) {
