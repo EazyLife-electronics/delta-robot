@@ -43,6 +43,46 @@ struct Event {
 };
 Event events[MAX_EVENTS];
 byte eventCount = 0, playbackIndex = 0;
+byte playbackSegmentEndIndex = 0;
+
+// Coalesce only forward points on the same recorded straight line.
+// Stored coordinates have 0.1 mm resolution, so keep the tolerance tight.
+byte findCollinearSegmentEnd(byte firstIndex, float sx, float sy, float sz,
+                             float &endX, float &endY, float &endZ) {
+  byte lastIndex = firstIndex;
+  if (firstIndex == 0 || events[firstIndex].type != EVENT_MOVE) return lastIndex;
+
+  float dx = endX - sx, dy = endY - sy, dz = endZ - sz;
+  float lineLength = sqrtf(dx*dx + dy*dy + dz*dz);
+  if (lineLength < 0.5f) return lastIndex;
+
+  float ux = dx / lineLength, uy = dy / lineLength, uz = dz / lineLength;
+  float lastProjection = lineLength;
+  const float LINE_TOLERANCE_MM = 0.12f;
+
+  for (byte i = firstIndex + 1; i < eventCount; i++) {
+    if (events[i].type != EVENT_MOVE) break;
+
+    float px = events[i].x10 / 10.0f - sx;
+    float py = events[i].y10 / 10.0f - sy;
+    float pz = events[i].z10 / 10.0f - sz;
+    float projection = px*ux + py*uy + pz*uz;
+    if (projection <= lastProjection + 0.05f) break;
+
+    float cx = px - projection*ux;
+    float cy = py - projection*uy;
+    float cz = pz - projection*uz;
+    float crossTrack = sqrtf(cx*cx + cy*cy + cz*cz);
+    if (crossTrack > LINE_TOLERANCE_MM) break;
+
+    lastIndex = i;
+    lastProjection = projection;
+    endX = events[i].x10 / 10.0f;
+    endY = events[i].y10 / 10.0f;
+    endZ = events[i].z10 / 10.0f;
+  }
+  return lastIndex;
+}
 
 bool recording = false, playing = false, paused = false, repeatMode = false;
 bool memoryFull = false;
@@ -279,6 +319,7 @@ void beginEvent(byte idx) {
   }
   Event &e = events[idx];
   float ex = e.x10 / 10.0f, ey = e.y10 / 10.0f, ez = e.z10 / 10.0f;
+  playbackSegmentEndIndex = idx;
 
   if (!validXYZ(ex, ey, ez)) {
     stopPlayback();
@@ -287,6 +328,8 @@ void beginEvent(byte idx) {
   }
 
   moveStartX = targetX; moveStartY = targetY; moveStartZ = targetZ;
+  playbackSegmentEndIndex = findCollinearSegmentEnd(
+    idx, moveStartX, moveStartY, moveStartZ, ex, ey, ez);
   motionPlan(moveStartX, moveStartY, moveStartZ, ex, ey, ez,
              playbackSpeedMMs(), PLAY_ACCEL_MMS2, PLAY_JERK_MMS3, millis());
   servoDemandReset();
@@ -301,7 +344,7 @@ void beginEvent(byte idx) {
 }
 
 void nextEvent() {
-  playbackIndex++;
+  playbackIndex = playbackSegmentEndIndex + 1;
   if (playbackIndex >= eventCount) {
     if (repeatMode) {
       playbackIndex = 0;
