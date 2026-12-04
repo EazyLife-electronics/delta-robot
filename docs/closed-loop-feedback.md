@@ -74,8 +74,8 @@ validated closed-loop correction controller. A serial diagnostic snapshot is
 printed once per second at 115200 baud. It reports raw wiper/reference ADC
 values, measured angle, commanded angle, tracking error, and status for each
 axis. The three axes are sampled in rotation, one axis per 10 ms loop interval
-(approximately one fresh sample per axis every 30 ms). It measures following error and
-flags abnormal tracking; it intentionally does not alter the commanded servo
+(approximately one fresh sample per axis every 30 ms). It measures following error, reports persistent same-direction lag, and flags
+abnormal tracking; it intentionally does not alter the commanded servo
 position to chase the measured angle. After real feedback data is collected,
 the next stage is to validate the angle mapping and thresholds, then add
 carefully limited supervisory response and fault handling.
@@ -116,3 +116,21 @@ depends on robot geometry and per-servo calibration.
 Until all three feedback channels are calibrated, playback retains the
 original open-loop timing. The arrival check is therefore enabled only after
 complete three-axis calibration and valid commanded targets are present.
+
+
+## Persistent-lag observation
+
+During motion, each axis' fresh feedback sample updates its live commanded-
+minus-measured angle error. If the error remains above the configured warning
+band in the same direction for eight consecutive samples for that axis, the
+serial diagnostic line adds a `LAGGING/` marker. Since each axis is sampled
+approximately every 30 ms, this is roughly a 240 ms persistence observation.
+The peak error is also retained in the monitor state for later diagnostics.
+The marker clears when the error returns inside the warning band or reverses
+direction long enough to restart the persistence count.
+
+This observer deliberately does not issue a pulse correction or stop motion.
+It gives us evidence to review after hardware calibration: whether lag is
+repeatable, which axis exhibits it, its direction, and how large it becomes.
+Only after collecting real movement traces should we decide whether a bounded
+supervisory correction is justified.
