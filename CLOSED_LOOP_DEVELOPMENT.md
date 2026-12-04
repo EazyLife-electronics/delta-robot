@@ -41,21 +41,21 @@ convention used by inverse kinematics and `angleToUs()`.
 
 ## Supervisor behaviour
 
-The initial module is deliberately monitor-only:
+The module is integrated into `delta_openloop/` and remains deliberately monitor-only:
+- `feedbackBegin()` is called during setup and `feedbackUpdate(millis())` runs in the main loop.
+- `moveToXYZ()` passes each IK target to `feedbackSetTarget()`.
 - 100 Hz total scheduler, one axis sampled per update (each axis about 33 Hz).
 - Filtered ratiometric sensor readings.
 - Per-axis target and measured-angle comparison.
 - Warning and persistent tracking-error fault states.
 - No external PID and no corrective servo pulses yet.
 
-A later integration step will call `feedbackBegin()` in setup,
-`feedbackUpdate(millis())` in loop, and `feedbackSetTarget()` whenever IK
-issues a new servo target. Motion must be stopped or safely held on a confirmed
-fault. Any active correction layer will be added only after measured calibration
-and physical tests.
+The three channels remain uncalibrated and disabled by default until real
+endpoint measurements are entered. Once calibrated, the integrated supervisor
+classifies tracking, coordinates waypoint arrival, and latches a stop for
+confirmed sensor/tracking faults. It does not generate corrective servo pulses
+or run a competing PID. Any active correction layer will be considered only
+after measured calibration and physical tests.
 
-## Important limitation
-
-The feedback header is not yet connected to the production open-loop sketch.
-This is intentional: the original controller remains the safe reference while
-sensor wiring and calibration are being validated.
+The original root-level sketch is preserved as the legacy reference; the
+integrated development firmware is in `delta_openloop/`.
