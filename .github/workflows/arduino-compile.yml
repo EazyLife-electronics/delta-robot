@@ -1,4 +1,5 @@
 name: Arduino compile
+# Keep host numerical checks and all Nano compile targets in one gate.
 
 on:
   push:
