@@ -1,0 +1,528 @@
+/*
+  EAZY LIFE - 5-servo Delta Pick-and-Place Robot   (OPEN-LOOP v2)
+  Arduino Nano ATmega328P
+
+  Files:  config.h      all tunable numbers (geometry, calibration, speeds)
+          kinematics.h  IK + microsecond servo output
+          motion.h      trapezoidal straight-line moves
+          ui_lcd.h      low-traffic LCD layer
+
+  3x3 keypad + FN layer, continuous gripper, record / playback.
+  Pins: see config.h  (keypad rows D2,D4,D7  cols D8,D11,D12  LCD I2C A4/A5)
+*/
+
+#include <Servo.h>
+#include <Wire.h>
+#include <Keypad.h>
+#include <math.h>
+
+#include "config.h"
+#include "kinematics.h"
+#include "motion.h"
+#include "ui_lcd.h"
+
+// -------------------- Keypad --------------------
+const byte ROWS = 3;
+const byte COLS = 3;
+char keymap[ROWS][COLS] = {
+  {'X', 'Y', 'Z'},   // X+  Y+  Z+
+  {'x', 'y', 'z'},   // X-  Y-  Z-
+  {'F', 'P', 'S'}    // FN  Play Stop
+};
+byte rowPins[ROWS] = {2, 4, 7};
+byte colPins[COLS] = {8, 11, 12};
+Keypad keypad = Keypad(makeKeymap(keymap), rowPins, colPins, ROWS, COLS);
+
+// -------------------- State --------------------
+byte stepLevel = 2;
+
+enum EventType : byte { EVENT_MOVE, EVENT_GRIP, EVENT_WRIST };
+struct Event {
+  int16_t x10, y10, z10;
+  byte type;
+  byte value;   // grip / wrist angle
+};
+Event events[MAX_EVENTS];
+byte eventCount = 0, playbackIndex = 0;
+
+bool recording = false, playing = false, paused = false, repeatMode = false;
+bool memoryFull = false;
+bool manualPositionChanged = false;
+bool wristPositionChanged  = false;
+bool gripperPositionChanged = false;
+int  recordingStartWristAngle = WRIST_START_ANGLE;
+int  recordingStartGripperAngle = GRIPPER_START_ANGLE;
+bool playbackStartWristPending = false, playbackStartGripperPending = false;
+unsigned long actionSettleDurationMs = WRIST_SETTLE_MS;
+char pendingAxis = '?';
+bool fnHeld = false;
+
+enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
+MotionMode motionMode = MODE_IDLE;
+float moveStartX, moveStartY, moveStartZ;
+unsigned long lastTickMs = 0, modeStartMs = 0;
+unsigned long lastManualMs = 0, lastWristMs = 0, lastGripperMs = 0, lastLcdMs = 0;
+unsigned long keyRepeatMs[9] = {0};
+
+// -------------------- Step / speed helpers --------------------
+float stepSizeMM() {
+  return 0.2f + stepLevel * 0.2f;
+}
+
+// Playback cruise speed, mm/s (the same step level now sets manual step AND playback speed)
+float playbackSpeedMMs() {
+  return PLAY_SPEED_MIN_MMS +
+         (PLAY_SPEED_MAX_MMS - PLAY_SPEED_MIN_MMS) * ((float)stepLevel / STEP_LEVEL_MAX);
+}
+
+void adjustStepLevel(int delta) {
+  stepLevel = constrain((int)stepLevel + delta, STEP_LEVEL_MIN, STEP_LEVEL_MAX);
+}
+
+// -------------------- LCD content --------------------
+void buildLcdRow(byte r, char *out) {          // out must hold 17 chars
+  switch (r) {
+    case 0:
+      if (memoryFull)                snprintf_P(out, 17, PSTR("MEM FULL PTS:%d"), eventCount);
+      else if (recording)            snprintf_P(out, 17, PSTR("REC PTS:%d/%d"), eventCount, MAX_EVENTS);
+      else if (playing && paused)    snprintf_P(out, 17, PSTR("PAUSE PTS:%d/%d"), eventCount, MAX_EVENTS);
+      else if (playing)              snprintf_P(out, 17, PSTR("PLAY PTS:%d/%d"), eventCount, MAX_EVENTS);
+      else                           snprintf_P(out, 17, PSTR("OFF PTS:%d/%d"), eventCount, MAX_EVENTS);
+      break;
+    case 1:   // X and Y  (Z moved to row 2: the old single row was 17 chars and lost its last digit)
+      snprintf_P(out, 17, PSTR("X%+4d Y%+4d"), (int)round(targetX), (int)round(targetY));
+      break;
+    case 2: {
+      int st = (int)round(stepSizeMM() * 10.0f);
+      snprintf_P(out, 17, PSTR("Z%+4d S%d.%d W%03d"), (int)round(targetZ), st / 10, abs(st % 10), wristAngle);
+      break;
+    }
+    default:
+      if (fnHeld)                    snprintf_P(out, 17, PSTR("G:%03d  FN ACTIVE"), gripperAngle);
+      else if (recording)            snprintf_P(out, 17, PSTR("G:%03d  RECORDING"), gripperAngle);
+      else if (playing && paused)    snprintf_P(out, 17, PSTR("G:%03d  PAUSED"), gripperAngle);
+      else if (playing)              snprintf_P(out, 17, PSTR("G:%03d  PLAYING"), gripperAngle);
+      else if (repeatMode)           snprintf_P(out, 17, PSTR("G:%03d  REPEAT"), gripperAngle);
+      else                           snprintf_P(out, 17, PSTR("G:%03d  READY"), gripperAngle);
+  }
+}
+
+// At most ONE row is written per call, and only if its text changed.
+void updateLCD() {
+  if (lcdMessageActive()) return;
+  if (!LCD_UPDATE_DURING_TRAVEL && motionMode == MODE_TRAVEL) return;
+  unsigned long now = millis();
+  if (now - lastLcdMs < LCD_ROW_INTERVAL_MS) return;
+  lastLcdMs = now;
+
+  static byte nextRow = 0;
+  char text[17];
+  for (byte i = 0; i < 4; i++) {
+    byte r = (nextRow + i) & 3;
+    buildLcdRow(r, text);
+    if (lcdRow(r, text)) { nextRow = (r + 1) & 3; return; }
+  }
+}
+
+// -------------------- Recording helpers --------------------
+bool appendEvent(EventType type, int value, float x, float y, float z) {
+  if (!recording || playing || paused) return false;
+  if (eventCount >= MAX_EVENTS) {
+    memoryFull = true;
+    recording = false;
+    lcdMessage(F("MEMORY FULL"), F("Record stopped"));
+    return false;
+  }
+  if (!validXYZ(x, y, z)) return false;
+  events[eventCount].x10  = (int16_t)lroundf(x * 10.0f);
+  events[eventCount].y10  = (int16_t)lroundf(y * 10.0f);
+  events[eventCount].z10  = (int16_t)lroundf(z * 10.0f);
+  events[eventCount].type  = (byte)type;
+  events[eventCount].value = (byte)value;
+  eventCount++;
+  return true;
+}
+
+void finalizeMovementSegment() {
+  if (recording && manualPositionChanged) appendEvent(EVENT_MOVE, 0, targetX, targetY, targetZ);
+  manualPositionChanged = false;
+  pendingAxis = '?';
+}
+
+void finalizeWristAction() {
+  if (recording && wristPositionChanged) appendEvent(EVENT_WRIST, wristAngle, targetX, targetY, targetZ);
+  wristPositionChanged = false;
+}
+
+void finalizeGripperAction() {
+  if (recording && gripperPositionChanged) appendEvent(EVENT_GRIP, gripperAngle, targetX, targetY, targetZ);
+  gripperPositionChanged = false;
+}
+
+void recordMoveIfNeeded() {
+  unsigned long now = millis();
+  if (recording && manualPositionChanged && now - lastManualMs >= RECORD_IDLE_FINALIZE_MS) finalizeMovementSegment();
+  if (recording && wristPositionChanged && now - lastWristMs >= RECORD_IDLE_FINALIZE_MS)   finalizeWristAction();
+  if (recording && gripperPositionChanged && now - lastGripperMs >= RECORD_IDLE_FINALIZE_MS) finalizeGripperAction();
+}
+
+// -------------------- Manual control --------------------
+bool manualAllowed() {
+  return !playing && !paused && motionMode == MODE_IDLE;
+}
+
+void manualMove(float dx, float dy, float dz) {
+  if (!manualAllowed()) return;
+  finalizeWristAction();
+  finalizeGripperAction();
+
+  char axis = (dx != 0) ? 'X' : ((dy != 0) ? 'Y' : 'Z');
+  if (recording && manualPositionChanged && pendingAxis != '?' && axis != pendingAxis) {
+    finalizeMovementSegment();
+  }
+
+  float s = stepSizeMM();
+  if (moveToXYZ(targetX + dx * s, targetY + dy * s, targetZ + dz * s)) {
+    manualPositionChanged = true;
+    lastManualMs = millis();
+    pendingAxis = axis;
+  }
+}
+
+void adjustWrist(int delta) {
+  if (!manualAllowed()) return;
+  int prev = wristAngle;
+  setWrist(wristAngle + delta);
+  if (wristAngle == prev) return;
+  if (recording) {
+    if (!wristPositionChanged) finalizeMovementSegment();
+    wristPositionChanged = true;
+    lastWristMs = millis();
+  }
+}
+
+void adjustGripper(int delta) {
+  if (!manualAllowed()) return;
+  int prev = gripperAngle;
+  setGripper(gripperAngle + delta);
+  if (gripperAngle == prev) return;
+  if (recording) {
+    if (!gripperPositionChanged) finalizeMovementSegment();
+    gripperPositionChanged = true;
+    lastGripperMs = millis();
+  }
+}
+
+// -------------------- Playback --------------------
+void stopPlayback() {
+  playing = false;
+  paused = false;
+  motionMode = MODE_IDLE;
+  playbackStartWristPending = false;
+  playbackStartGripperPending = false;
+}
+
+void beginPlayback() {
+  if (recording) {
+    finalizeMovementSegment();
+    finalizeWristAction();
+    finalizeGripperAction();
+    recording = false;
+  }
+  if (!eventCount) {
+    lcdMessage(F("NO RECORDING"), F("Record first"));
+    return;
+  }
+  playing = true;
+  paused = false;
+  playbackIndex = 0;
+  motionMode = MODE_IDLE;
+  playbackStartWristPending = true;
+  playbackStartGripperPending = true;
+  lcdMessage(F("PLAYBACK START"), F("Sequence running"));
+}
+
+void togglePause() {
+  if (playing) {
+    paused = !paused;
+    lcdMessage(paused ? F("PLAYBACK PAUSED") : F("PLAYBACK RESUMED"),
+               paused ? F("Press Play") : F("Continuing"));
+  } else {
+    beginPlayback();
+  }
+}
+
+void beginEvent(byte idx) {
+  if (idx >= eventCount) {
+    playing = false;
+    motionMode = MODE_IDLE;
+    return;
+  }
+  Event &e = events[idx];
+  float ex = e.x10 / 10.0f, ey = e.y10 / 10.0f, ez = e.z10 / 10.0f;
+
+  if (!validXYZ(ex, ey, ez)) {
+    stopPlayback();
+    lcdMessage(F("INVALID EVENT"), F("Check geometry"));
+    return;
+  }
+
+  moveStartX = targetX; moveStartY = targetY; moveStartZ = targetZ;
+  motionPlan(moveStartX, moveStartY, moveStartZ, ex, ey, ez,
+             playbackSpeedMMs(), PLAY_ACCEL_MMS2, millis());
+
+  if (mv.dist < 0.5f) {
+    motionMode = MODE_ARRIVAL_SETTLE;
+    modeStartMs = millis();
+  } else {
+    motionMode = MODE_TRAVEL;
+    lastTickMs = 0;                 // first tick happens immediately
+  }
+}
+
+void nextEvent() {
+  playbackIndex++;
+  if (playbackIndex >= eventCount) {
+    if (repeatMode) {
+      playbackIndex = 0;
+      playbackStartWristPending = true;
+      playbackStartGripperPending = true;
+    } else {
+      playing = false;
+      motionMode = MODE_IDLE;
+      lcdMessage(F("PLAYBACK DONE"), F("Sequence ended"));
+      return;
+    }
+  }
+  motionMode = MODE_IDLE;
+}
+
+void updatePlayback() {
+  static unsigned long lastCallMs = 0;
+  unsigned long now = millis();
+  unsigned long dt = now - lastCallMs;
+  lastCallMs = now;
+
+  if (!playing) return;
+  if (paused) {                     // freeze the clocks so the move resumes where it stopped
+    mv.t0 += dt;
+    modeStartMs += dt;
+    return;
+  }
+
+  if (motionMode == MODE_IDLE) {
+    beginEvent(playbackIndex);
+    return;
+  }
+
+  if (motionMode == MODE_TRAVEL) {
+    if (now - lastTickMs < MOTION_TICK_MS) return;
+    lastTickMs = now;
+
+    float x, y, z;
+    bool done = motionSample((now - mv.t0) / 1000.0f, x, y, z);
+    if (!moveToXYZ(x, y, z)) {
+      stopPlayback();
+      lcdMessage(F("PATH ERROR"), F("Playback stopped"));
+      return;
+    }
+    if (done) {
+      motionMode = MODE_ARRIVAL_SETTLE;
+      modeStartMs = now;
+    }
+    return;
+  }
+
+  if (motionMode == MODE_ARRIVAL_SETTLE) {
+    if (now - modeStartMs < WAYPOINT_SETTLE_MS) return;
+    Event &e = events[playbackIndex];
+
+    if (e.type == EVENT_GRIP) {
+      int desired = constrain(e.value, GRIPPER_MIN_ANGLE, GRIPPER_MAX_ANGLE);
+      if (desired != gripperAngle) setGripper(desired);
+      actionSettleDurationMs = GRIPPER_SETTLE_MS;
+      modeStartMs = now;
+      motionMode = MODE_ACTION_SETTLE;
+    }
+    else if (e.type == EVENT_WRIST) {
+      int desired = constrain(e.value, WRIST_MIN_ANGLE, WRIST_MAX_ANGLE);
+      if (desired != wristAngle) setWrist(desired);
+      actionSettleDurationMs = WRIST_SETTLE_MS;
+      modeStartMs = now;
+      motionMode = MODE_ACTION_SETTLE;
+    }
+    else if (playbackIndex == 0 && (playbackStartWristPending || playbackStartGripperPending)) {
+      if (playbackStartWristPending) {
+        playbackStartWristPending = false;
+        if (wristAngle != recordingStartWristAngle) {
+          setWrist(recordingStartWristAngle);
+          actionSettleDurationMs = WRIST_SETTLE_MS;
+          modeStartMs = now;
+          motionMode = MODE_ACTION_SETTLE;
+          return;
+        }
+      }
+      if (playbackStartGripperPending) {
+        playbackStartGripperPending = false;
+        if (gripperAngle != recordingStartGripperAngle) {
+          setGripper(recordingStartGripperAngle);
+          actionSettleDurationMs = GRIPPER_SETTLE_MS;
+          modeStartMs = now;
+          motionMode = MODE_ACTION_SETTLE;
+          return;
+        }
+      }
+      nextEvent();
+    }
+    else {
+      nextEvent();
+    }
+    return;
+  }
+
+  if (motionMode == MODE_ACTION_SETTLE) {
+    if (now - modeStartMs >= actionSettleDurationMs) {
+      if (playbackIndex == 0 && playbackStartGripperPending) {
+        playbackStartGripperPending = false;
+        if (gripperAngle != recordingStartGripperAngle) {
+          setGripper(recordingStartGripperAngle);
+          actionSettleDurationMs = GRIPPER_SETTLE_MS;
+          modeStartMs = now;
+          return;
+        }
+      }
+      nextEvent();
+    }
+  }
+}
+
+// -------------------- Key handling --------------------
+void handleKeypad() {
+  unsigned long now = millis();
+  keypad.getKeys();
+
+  fnHeld = false;
+  for (byte i = 0; i < LIST_MAX; i++) {
+    if (keypad.key[i].kchar == 'F' &&
+        (keypad.key[i].kstate == PRESSED || keypad.key[i].kstate == HOLD)) {
+      fnHeld = true;
+      break;
+    }
+  }
+  digitalWrite(FN_LED_PIN, fnHeld ? HIGH : LOW);
+
+  for (byte i = 0; i < LIST_MAX; i++) {
+    char k = keypad.key[i].kchar;
+    KeyState state = keypad.key[i].kstate;
+    byte code = keypad.key[i].kcode;
+
+    bool isContinuous = (k == 'X' || k == 'x' || k == 'Y' || k == 'y' || k == 'Z' || k == 'z');
+
+    if (isContinuous) {
+      if (state == IDLE || state == RELEASED) {
+        keyRepeatMs[code] = 0;
+      } else if ((state == PRESSED || state == HOLD) && manualAllowed()) {
+        unsigned long repeatInterval =
+          fnHeld && (k == 'Z' || k == 'z') ? STEP_ADJUST_REPEAT_MS : MANUAL_REPEAT_MS;
+        if (keyRepeatMs[code] != 0 && now - keyRepeatMs[code] < repeatInterval) continue;
+        keyRepeatMs[code] = now;
+
+        if (fnHeld) {
+          if      (k == 'X') adjustWrist(+1);
+          else if (k == 'x') adjustWrist(-1);
+          else if (k == 'Y') adjustGripper(+2);
+          else if (k == 'y') adjustGripper(-2);
+          else if (k == 'Z') adjustStepLevel(+1);
+          else if (k == 'z') adjustStepLevel(-1);
+        } else {
+          if      (k == 'X') manualMove(+1, 0, 0);
+          else if (k == 'x') manualMove(-1, 0, 0);
+          else if (k == 'Y') manualMove(0, +1, 0);
+          else if (k == 'y') manualMove(0, -1, 0);
+          else if (k == 'Z') manualMove(0, 0, +1);
+          else if (k == 'z') manualMove(0, 0, -1);
+        }
+      }
+      continue;
+    }
+
+    if (!keypad.key[i].stateChanged || state != PRESSED) continue;
+
+    if (k == 'P') {
+      if (fnHeld) {
+        repeatMode = !repeatMode;
+        lcdMessage(repeatMode ? F("REPEAT ON") : F("REPEAT OFF"), F("Playback setting"));
+      } else {
+        togglePause();
+      }
+    }
+    else if (k == 'S') {
+      if (fnHeld) {
+        if (!recording) {
+          if (playing) stopPlayback();
+          eventCount = 0;
+          memoryFull = false;
+          recording = true;
+          manualPositionChanged = false;
+          wristPositionChanged = false;
+          gripperPositionChanged = false;
+          pendingAxis = '?';
+          recordingStartWristAngle = wristAngle;
+          recordingStartGripperAngle = gripperAngle;
+          playbackStartWristPending = false;
+          playbackStartGripperPending = false;
+          appendEvent(EVENT_MOVE, 0, targetX, targetY, targetZ);
+          lcdMessage(F("RECORDING ON"), F("Starting pose saved"));
+        } else {
+          finalizeMovementSegment();
+          finalizeWristAction();
+          finalizeGripperAction();
+          recording = false;
+          lcdMessage(F("RECORDING STOP"), F("Sequence saved"));
+        }
+      } else {
+        finalizeMovementSegment();
+        finalizeWristAction();
+        finalizeGripperAction();
+        stopPlayback();
+        recording = false;
+        lcdMessage(F("STOPPED"), F("Ready"));
+      }
+    }
+  }
+
+  recordMoveIfNeeded();
+}
+
+// -------------------- Setup / Loop --------------------
+void setup() {
+  pinMode(FN_LED_PIN, OUTPUT);
+  digitalWrite(FN_LED_PIN, LOW);
+
+  keypad.setDebounceTime(DEBOUNCE_MS);
+  keypad.setHoldTime(MANUAL_REPEAT_MS);
+
+  servoA.attach(SERVO_A_PIN, SERVO_US_MIN, SERVO_US_MAX);
+  servoB.attach(SERVO_B_PIN, SERVO_US_MIN, SERVO_US_MAX);
+  servoC.attach(SERVO_C_PIN, SERVO_US_MIN, SERVO_US_MAX);
+  servoGripper.attach(GRIPPER_PIN);
+  servoWrist.attach(WRIST_PIN);
+
+  // Command the home pose FIRST so the arm does not sit unpowered-looking during LCD start-up
+  bool homeOk = moveToXYZ(targetX, targetY, targetZ);
+  setGripper(GRIPPER_START_ANGLE);
+  setWrist(WRIST_START_ANGLE);
+
+  lcdInit();
+  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN-LOOP v2"));
+  delay(800);
+
+  if (!homeOk) lcdMessage(F("IK/ANGLE ERROR"), F("Check geometry"));
+  else         lcdMessage(F("ROBOT READY"), F("Manual mode"));
+}
+
+void loop() {
+  handleKeypad();
+  updatePlayback();
+  updateLCD();
+}
