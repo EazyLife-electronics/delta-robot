@@ -162,8 +162,11 @@ bool compositePathSample(const CartesianPathSegment *segments, byte count,
 
   float remaining=distance;
   for (byte i=0; i<count; i++) {
-    if (remaining <= segments[i].length || i == count-1)
-      return pathSegmentSample(segments[i],remaining,x,y,z);
+    if (remaining <= segments[i].length || i == count-1) {
+      // Reaching an internal segment boundary is not the end of the composite path.
+      pathSegmentSample(segments[i],remaining,x,y,z);
+      return false;
+    }
     remaining -= segments[i].length;
   }
   return true;
