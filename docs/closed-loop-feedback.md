@@ -136,3 +136,25 @@ existing safety latch. The labels give us evidence to review after hardware cali
 repeatable, which axis exhibits it, its direction, and how large it becomes.
 Only after collecting real movement traces should we decide whether a bounded
 supervisory correction is justified.
+
+
+## Synchronized recovery decision
+
+The feedback module now provides a group-level decision for the three Delta
+axes:
+
+- `OPEN_LOOP`: complete feedback calibration/targets are not available, so
+  the existing open-loop waypoint timing is retained.
+- `CONTINUE`: all calibrated axes are reporting acceptable tracking.
+- `HOLD`: at least one axis is still settling, has a warning, has persistent
+  same-direction lag, or has not yet supplied a valid sample. Playback keeps
+  the current waypoint active rather than advancing to the next action.
+- `STOP_SENSOR` / `STOP_TRACKING`: a sensor or confirmed tracking fault is
+  present. The existing safety supervisor handles these conditions.
+
+This is a coordinated wait policy, not an active recovery movement. The
+servos continue to receive the existing trajectory commands and their own
+internal controllers remain in charge. If the group does not reach the OK
+condition before the existing arrival timeout, playback stops and reports the
+axis with the largest measured tracking error. No axis is commanded to push
+harder or independently chase another axis.
