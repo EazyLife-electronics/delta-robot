@@ -10,8 +10,12 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
   endpoint calibration.
 - The inverse-kinematics layer supplies each axis' commanded angle to the
   feedback monitor.
-- The monitor classifies each calibrated axis as OK, WARNING, FAULT, or
-  SENSOR_ERROR.
+- The monitor classifies each calibrated axis as UNCALIBRATED, SETTLING, OK,
+  WARNING, FAULT, or SENSOR_ERROR.
+- Tracking error is evaluated only after that axis' commanded angle has
+  remained stable for 400 ms, reducing false alarms during a moving trajectory.
+- Three-axis arrival and fault-query helpers are available for the next
+  integration stage. They do not yet stop or correct robot motion.
 - The monitor does not generate servo pulses and does not run a competing PID.
   The MG996R's internal controller remains responsible for positioning.
 - Feedback is disabled by default because endpoint measurements have not yet
@@ -59,7 +63,11 @@ It is separate from the main robot sketch.
 ## Current limitation
 
 This is the feedback sensing and tracking-supervision foundation, not yet a
-validated closed-loop correction controller. It measures following error and
+validated closed-loop correction controller. A serial diagnostic snapshot is
+printed once per second at 115200 baud. It reports raw wiper/reference ADC
+values, measured angle, commanded angle, tracking error, and status for each
+axis. The three axes are sampled in rotation, one axis per 10 ms loop interval
+(approximately one fresh sample per axis every 30 ms). It measures following error and
 flags abnormal tracking; it intentionally does not alter the commanded servo
 position to chase the measured angle. After real feedback data is collected,
 the next stage is to validate the angle mapping and thresholds, then add
