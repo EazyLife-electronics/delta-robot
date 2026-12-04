@@ -303,7 +303,18 @@ void nextEvent() {
   motionMode = MODE_IDLE;
 }
 
-void updateManualMotion() {\n  if (!manualMotionActive) return;\n  unsigned long now=millis();\n  if (now-lastTickMs < MOTION_TICK_MS) return;\n  lastTickMs=now;\n  float x,y,z;\n  bool done=motionSample((now-mv.t0)/1000.0f,x,y,z);\n  if (!moveToXYZ(x,y,z)) { manualMotionActive=false; motionMode=MODE_IDLE; return; }\n  if (done) { manualMotionActive=false; motionMode=MODE_IDLE; }\n}\n\nvoid updatePlayback() {
+void updateManualMotion() {
+  if (!manualMotionActive) return;
+  unsigned long now=millis();
+  if (now-lastTickMs < MOTION_TICK_MS) return;
+  lastTickMs=now;
+  float x,y,z;
+  bool done=motionSample((now-mv.t0)/1000.0f,x,y,z);
+  if (!moveToXYZ(x,y,z)) { manualMotionActive=false; motionMode=MODE_IDLE; return; }
+  if (done) { manualMotionActive=false; motionMode=MODE_IDLE; }
+}
+
+void updatePlayback() {
   static unsigned long lastCallMs = 0;
   unsigned long now = millis();
   unsigned long dt = now - lastCallMs;
@@ -512,7 +523,12 @@ void setup() {
   servoB.attach(SERVO_B_PIN, SERVO_US_MIN, SERVO_US_MAX);
   servoC.attach(SERVO_C_PIN, SERVO_US_MIN, SERVO_US_MAX);
   servoGripper.attach(GRIPPER_PIN);
-  servoWrist.attach(WRIST_PIN);\n\n  // Do not command a Cartesian home move at power-up. The operator must\n  // initiate movement deliberately after checking the mechanism.\n  lcdInit();\n  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN-LOOP v2"));
+  servoWrist.attach(WRIST_PIN);
+
+  // Do not command a Cartesian home move at power-up. The operator must
+  // initiate movement deliberately after checking the mechanism.
+  lcdInit();
+  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN-LOOP v2"));
 }
 
 void loop() {
