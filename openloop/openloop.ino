@@ -17,6 +17,7 @@
 
 #include "config.h"
 #include "kinematics.h"
+#include "corner_blend.h"
 #include "motion.h"
 #include "ui_lcd.h"
 
