@@ -75,3 +75,20 @@ carefully limited supervisory response and fault handling.
 
 Do not treat the firmware as mechanically safe until each axis, workspace,
 pulse range, and fault response has been physically tested.
+
+
+## Feedback fault response (development stage)
+
+When at least one calibrated axis reports a confirmed tracking fault or a
+sensor error, the sketch latches a safety stop: playback, recording, and
+manual trajectory updates are stopped. The three Delta servos are NOT detached;
+they retain their last commanded pulse so a loaded mechanism is not deliberately
+released. The function LED turns on and Serial/LCD identify the affected axis.
+The fault latch currently requires a controller power cycle to clear. Do not
+treat this as a certified emergency stop or rely on it as the only protection:
+keep the mechanism clear, use a suitable power disconnect, and test initially
+with the arms unloaded and low-risk motion limits.
+
+Uncalibrated axes are excluded from automatic fault-stop decisions. Therefore,
+this protection becomes active axis-by-axis only after valid calibration has
+been entered for that axis.
