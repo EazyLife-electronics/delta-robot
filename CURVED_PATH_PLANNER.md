@@ -98,6 +98,84 @@ Any selected tolerance must be stated as a numerical design target, not as a
 safety guarantee. Playback remains disconnected until this work and the
 reachability/dynamics checks are complete.
 
+
+## Active-curve arc-length lookup design comparison
+
+The current implementation is a useful baseline, but it rebuilds the chord
+walk on every sample. The next design should build an arc-length table once
+when a curve becomes active, then reuse it until the curve is exited. Only the
+active curve's table is resident; do not allocate one table per recorded
+waypoint.
+
+Three candidates were evaluated at the architecture level:
+
+| Candidate | Per-sample work | Active-curve storage on AVR (approx.) | Main trade-off |
+| --- | --- | ---: | --- |
+| Recompute fixed 16 chords (current) | Up to 16 Bezier evaluations and 16 3D chord lengths/square roots, then one final Bezier evaluation | 0 bytes | Lowest RAM, repeated expensive work |
+| Uniform 16-interval cumulative lookup | Search up to 16 cumulative distances, interpolate uniform t, evaluate one Bezier point | 17 floats = 68 bytes | Small predictable table; same fixed geometric resolution as current |
+| Adaptive cumulative lookup | Search up to 16 stored nodes, interpolate between stored t values, evaluate one Bezier point | 17 pairs of floats = 136 bytes | More nodes where curvature demands them; bounded error target, higher RAM |
+
+These figures count table payload only. They exclude the curve geometry already
+held by `CartesianPathSegment`, counters, alignment, and temporary variables.
+On AVR, `float` is 4 bytes. The adaptive design could store each t as a byte
+instead of a float (about 85 bytes total for 17 nodes), but quantizing t adds
+another approximation that must be included in the numerical error tests.
+Do not adopt that optimization without validating it.
+
+### Recommended direction
+
+Prototype the adaptive cumulative lookup first, with a hard maximum of 16
+intervals / 17 nodes and a documented subdivision criterion. Build the table
+once when activating a curve, using an iterative bounded algorithm (no heap
+allocation and no unbounded recursion). Each stored node contains its Bezier
+parameter and cumulative chord distance. Sampling locates the two cumulative
+distances surrounding the requested local distance, interpolates t, then
+evaluates the quadratic once.
+
+The subdivision criterion must measure curve flatness against its chord (or
+compare a parent chord with its two child chords), rather than allocating a
+fixed number of nodes without regard to geometry. If the error target cannot
+be met before the 16-interval cap, mark the curve unsupported and fall back to
+the existing explicit-stop playback path. A cap is a resource bound, not a
+guarantee that every curve passes.
+
+### Required offline comparison before implementation
+
+Use the same representative curves and high-accuracy integration reference
+from the previous section, then add more extreme valid control-point cases.
+For each candidate, record:
+
+- maximum absolute and normalized total-length error;
+- maximum distance-to-parameter mapping error over dense progress samples;
+- worst-case number of curve evaluations, square roots and table comparisons;
+- maximum node count and exact table bytes;
+- behaviour when the node cap is reached or a segment is nearly degenerate.
+
+The adaptive method should be compared against the 16-interval uniform lookup,
+not only against the current recompute-every-sample implementation. Accuracy
+must be checked at the requested scalar distances, not merely at table nodes.
+
+### ATmega328P execution and SRAM measurement plan
+
+A host-side operation count is useful for rejecting obviously expensive
+approaches, but it is not a substitute for Nano timing. Add a compile-only
+benchmark harness or a dedicated diagnostic sketch that can build a table,
+sample it repeatedly, and measure elapsed micros with `micros()`. Measure
+table construction separately from steady-state sampling, and report the
+maximum observed sample time over a fixed large iteration count. Keep serial
+printing outside the timed region.
+
+Also capture the compiler's static SRAM estimate and inspect stack headroom.
+The adaptive lookup's table must be a single active-curve workspace, reused
+for the next curve. If its worst-case storage or execution cost is not
+acceptable alongside the existing event buffer, reject it rather than
+increasing the event buffer or allocating a second path array.
+
+No measured Nano timing or SRAM result exists yet. The values above are
+structural estimates only. This analysis does not authorize playback
+integration; workspace/IK preflight, adjacent-trim overlap checks, and
+curvature-aware dynamics remain separate blockers.
+
 ## Reachability and runtime checks
 
 Before playback starts a candidate blended run:
