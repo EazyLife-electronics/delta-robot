@@ -402,8 +402,8 @@ void updatePlayback() {
 
     // With all three axes calibrated and commanded, verify actual arrival.
     // Legacy timing remains available until complete feedback calibration exists.
-    if (feedbackAllAxesCalibrated() && feedbackAllAxesHaveTargets() &&
-        !feedbackAllAxesInTolerance()) {
+    byte groupAction = feedbackGetGroupAction();
+    if (groupAction == FEEDBACK_GROUP_HOLD) {
       if (now - modeStartMs < WAYPOINT_SETTLE_MS + FEEDBACK_ARRIVAL_TIMEOUT_MS) return;
 
       byte worstAxis = 0;
