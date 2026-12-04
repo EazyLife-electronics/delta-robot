@@ -64,6 +64,40 @@ of scalar distance produce approximately equal Cartesian travel. A Bezier
 parameter t is not proportional to distance on a quadratic curve and must not
 be used directly as the S-curve position.
 
+## Arc-length approximation: offline accuracy check
+
+An offline numerical comparison was run against high-accuracy numerical
+integration of the quadratic Bezier speed function. Five representative
+planar shapes were checked: a symmetric 90-degree bend, a shallow bend, a
+tight U-like bend, an asymmetric high-curvature bend, and a near-stationary
+parameter case. The test compared both total-length underestimation and the
+maximum normalized distance-mapping discrepancy over 201 requested progress
+fractions. These are mathematical test cases, not measurements from the robot
+and not an exhaustive bound for every possible control-point arrangement.
+
+| Fixed chord subdivisions | Largest total-length underestimation in these cases | Largest normalized mapping discrepancy |
+| ---: | ---: | ---: |
+| 16 | 0.0984% | 0.1953% |
+| 32 | 0.0246% | 0.0489% |
+| 64 | 0.00615% | 0.0122% |
+| 128 | 0.00154% | 0.00304% |
+
+The current 16-chord method is acceptably small for a geometry prototype, but
+the test shows that total-length error alone understates the error in the
+distance-to-parameter mapping. Near a low-speed parameter region, equal steps
+along the chord table can still produce a larger normalized arc-distance
+discrepancy.
+
+Do not simply increase the subdivision count without measuring Nano execution
+time. The current sampler recomputes curve chords during each sample; moving
+from 16 to 64 subdivisions would multiply that part of the per-sample work by
+four. A better next design should compare a bounded adaptive subdivision
+strategy with a compact cumulative-length lookup for only the active curve,
+and measure SRAM, stack, and worst-case execution time on the ATmega328P.
+Any selected tolerance must be stated as a numerical design target, not as a
+safety guarantee. Playback remains disconnected until this work and the
+reachability/dynamics checks are complete.
+
 ## Reachability and runtime checks
 
 Before playback starts a candidate blended run:
