@@ -39,6 +39,13 @@ const byte FEEDBACK_FAULT = 3;
 const byte FEEDBACK_SENSOR_ERROR = 4;
 const byte FEEDBACK_SETTLING = 5;
 
+// Conservative advice codes; none of these directly changes servo commands.
+const byte FEEDBACK_RESPONSE_NORMAL = 0;
+const byte FEEDBACK_RESPONSE_OBSERVE_LAG = 1;
+const byte FEEDBACK_RESPONSE_WAIT = 2;
+const byte FEEDBACK_RESPONSE_STOP_SENSOR = 3;
+const byte FEEDBACK_RESPONSE_STOP_TRACKING = 4;
+
 struct FeedbackCalibration {
   float ratioAtMin;
   float ratioAtMax;
@@ -274,6 +281,15 @@ void feedbackPrintDiagnostics() {
       case FEEDBACK_SETTLING: Serial.println(F("SETTLING")); break;
       default: Serial.println(F("UNCALIBRATED")); break;
     }
+
+    Serial.print(F("  ACTION:"));
+    switch (feedbackGetResponse(i)) {
+      case FEEDBACK_RESPONSE_OBSERVE_LAG: Serial.println(F("OBSERVE_LAG")); break;
+      case FEEDBACK_RESPONSE_WAIT: Serial.println(F("WAIT_FOR_SETTLE")); break;
+      case FEEDBACK_RESPONSE_STOP_SENSOR: Serial.println(F("STOP_SENSOR")); break;
+      case FEEDBACK_RESPONSE_STOP_TRACKING: Serial.println(F("STOP_TRACKING")); break;
+      default: Serial.println(F("NORMAL")); break;
+    }
   }
 }
 
@@ -374,3 +390,18 @@ float feedbackAxisPeakLag(byte axis) {
   return feedbackAxis[axis].peakTrackingError;
 }
 
+
+
+// Map feedback state to conservative advice for the motion manager.
+// This function is diagnostic only: it never changes servo pulses.
+byte feedbackGetResponse(byte axis) {
+  if (axis >= FEEDBACK_AXIS_COUNT) return FEEDBACK_RESPONSE_STOP_SENSOR;
+  FeedbackAxis &fb = feedbackAxis[axis];
+  if (!feedbackCalibration[axis].enabled) return FEEDBACK_RESPONSE_NORMAL;
+  if (fb.status == FEEDBACK_SENSOR_ERROR) return FEEDBACK_RESPONSE_STOP_SENSOR;
+  if (fb.status == FEEDBACK_FAULT) return FEEDBACK_RESPONSE_STOP_TRACKING;
+  if (fb.status == FEEDBACK_WARNING) return FEEDBACK_RESPONSE_WAIT;
+  if (fb.persistentLag) return FEEDBACK_RESPONSE_OBSERVE_LAG;
+  if (fb.status == FEEDBACK_SETTLING) return FEEDBACK_RESPONSE_WAIT;
+  return FEEDBACK_RESPONSE_NORMAL;
+}
