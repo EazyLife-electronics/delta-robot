@@ -38,15 +38,15 @@ bool pathArcLookupBuild(const CartesianPathSegment &segment,
       !(balanceTolerance == balanceTolerance) ||
       fabsf(flatnessTolerance) > 1.0e20f ||
       fabsf(balanceTolerance) > 1.0e20f ||
-      !pathArcLookupFinite(segment.startX) ||
-      !pathArcLookupFinite(segment.startY) ||
-      !pathArcLookupFinite(segment.startZ) ||
-      !pathArcLookupFinite(segment.controlX) ||
-      !pathArcLookupFinite(segment.controlY) ||
-      !pathArcLookupFinite(segment.controlZ) ||
-      !pathArcLookupFinite(segment.endX) ||
-      !pathArcLookupFinite(segment.endY) ||
-      !pathArcLookupFinite(segment.endZ)) {
+      !pathArcLookupFinite(segment.x0) ||
+      !pathArcLookupFinite(segment.y0) ||
+      !pathArcLookupFinite(segment.z0) ||
+      !pathArcLookupFinite(segment.cx) ||
+      !pathArcLookupFinite(segment.cy) ||
+      !pathArcLookupFinite(segment.cz) ||
+      !pathArcLookupFinite(segment.x1) ||
+      !pathArcLookupFinite(segment.y1) ||
+      !pathArcLookupFinite(segment.z1)) {
     return false;
   }
 
