@@ -96,8 +96,17 @@ records are not altered; the planner targets the last point in the eligible
 run with one jerk-limited S-curve. Each run still starts and ends at rest, and
 closed-loop arrival supervision is applied at the resulting segment endpoint.
 
-This reduces redundant stops on straight runs without corner cutting. It is
-not corner blending and does not carry velocity through a waypoint.
+This reduces redundant stops on straight runs without corner cutting. The
+separate `corner_blend.h` helper constructs and screens quadratic Bezier
+fillets using three Cartesian points and a caller-supplied trim distance. It
+rejects degenerate, near-straight and reversal geometry, checks both adjoining
+segment lengths, and screens eight curve samples with `validXYZ()`.
+
+The helper is not yet called by playback. The current S-curve planner is
+straight-line only; enabling a curve requires arc-length path sampling,
+continuous runtime IK checks, and a curved-path joint-demand strategy. Until
+that complete planner is implemented, playback deliberately retains explicit
+stops at corners and action events.
 
 ## Joint-space demand monitoring
 
