@@ -1,0 +1,69 @@
+# Delta robot feedback development
+
+This branch extends the merged open-loop firmware without replacing its motion
+planner, keypad interface, recording/playback logic, or servo pulse mapping.
+
+## Current implementation
+
+- `feedback.h` samples the three MG996R potentiometer feedback channels.
+- Feedback is filtered and converted to a measured angle using per-axis
+  endpoint calibration.
+- The inverse-kinematics layer supplies each axis' commanded angle to the
+  feedback monitor.
+- The monitor classifies each calibrated axis as OK, WARNING, FAULT, or
+  SENSOR_ERROR.
+- The monitor does not generate servo pulses and does not run a competing PID.
+  The MG996R's internal controller remains responsible for positioning.
+- Feedback is disabled by default because endpoint measurements have not yet
+  been collected.
+
+## Feedback connections
+
+| Axis | Servo signal | Wiper tap | Pot reference tap |
+|---|---:|---:|---:|
+| A | D3 | A0 | A1 |
+| B | D5 | A2 | A3 |
+| C | D6 | A4 | A5 |
+
+The Nano and servo supply must share ground. Never connect a signal above the
+Nano's 5 V supply rail. Do not disconnect or modify the servo's internal
+potentiometer circuit. Use a genuinely high-impedance buffer/tap so the
+feedback connection does not load the servo's internal position-sensing
+circuit.
+
+A4/A5 are also the Nano's I2C pins. Keep `ENABLE_LCD 0` while Axis C feedback
+uses A4/A5. Do not connect the LCD and Axis C feedback to those pins together.
+
+## Calibration procedure
+
+1. Keep the robot mechanism unloaded or mechanically supported, with the
+   linkage clear of obstructions.
+2. Upload `tools/calibrate_feedback/calibrate_feedback.ino`.
+3. Open Serial Monitor at 115200 baud.
+4. Move one axis at a time, slowly, through the intended safe mechanical
+   range. Never force an endpoint or use the servo's full theoretical travel
+   unless the mechanism has been verified for it.
+5. Record the filtered ratio at the chosen minimum angle, centre angle, and
+   maximum angle for each axis.
+6. Confirm the ratio changes smoothly and monotonically. If it jumps, clips,
+   or does not respond, stop and inspect the sensing connection.
+7. Add each axis' measured endpoint ratios using
+   `feedbackConfigureAxis(axis, ratioAtMin, ratioAtMax, angleAtMin, angleAtMax)`
+   in `delta_openloop.ino`. The angles must describe the actual safe
+   endpoints used during calibration.
+8. Enable only the axes that have valid measurements. Do not guess values.
+
+The calibration utility is read-only and does not command servo movement.
+It is separate from the main robot sketch.
+
+## Current limitation
+
+This is the feedback sensing and tracking-supervision foundation, not yet a
+validated closed-loop correction controller. It measures following error and
+flags abnormal tracking; it intentionally does not alter the commanded servo
+position to chase the measured angle. After real feedback data is collected,
+the next stage is to validate the angle mapping and thresholds, then add
+carefully limited supervisory response and fault handling.
+
+Do not treat the firmware as mechanically safe until each axis, workspace,
+pulse range, and fault response has been physically tested.
