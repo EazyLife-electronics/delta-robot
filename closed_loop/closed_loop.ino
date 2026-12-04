@@ -18,6 +18,7 @@
 
 #include "config.h"
 #include "kinematics.h"
+#include "corner_blend.h"
 #include "feedback.h"  // Closed-loop monitor module; not activated until calibration
 #include "motion.h"
 #include "ui_lcd.h"
