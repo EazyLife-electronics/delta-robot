@@ -39,9 +39,11 @@ are used for axis C feedback.
    used and keep the same angle convention as the IK/servo mapping.
 5. Repeat independently for B and C. Use `SHOW` to review the results and
    `CLEAR` to reset a capture session.
-6. Check endpoint span and midpoint monotonicity/linearity. Copy the generated
-   `feedbackConfigureAxis(...)` line only for a valid axis. Do not assume
-   servos have identical potentiometer direction or calibration.
+6. Check endpoint span and midpoint monotonicity. When MIN, MID and MAX are
+   valid, prefer the generated `feedbackConfigureAxis3Point(...)` line. It
+   maps angle in two linear segments through the measured midpoint. If only
+   MIN and MAX were captured, use the two-point `feedbackConfigureAxis(...)`
+   line. Do not assume servos have identical potentiometer direction or calibration.
 7. Captures are RAM-only and must be recorded externally before reset.
 
 ## Supervisor behaviour
@@ -64,3 +66,12 @@ after measured calibration and physical tests.
 
 The original root-level sketch is preserved as the legacy reference; the
 integrated development firmware is in `delta_openloop/`.
+
+
+## Calibration mapping
+
+The supervisor supports two-point linear calibration and three-point
+piecewise-linear calibration. Three-point mapping uses the measured midpoint
+to compensate for modest nonlinearity in the potentiometer/servo relationship.
+The capture utility prints a ready-to-copy configuration call for either
+method when the captured points pass validation.

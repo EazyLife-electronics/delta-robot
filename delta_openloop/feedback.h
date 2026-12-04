@@ -57,6 +57,9 @@ struct FeedbackCalibration {
   float ratioAtMax;
   float angleAtMin;
   float angleAtMax;
+  float ratioAtMid;
+  float angleAtMid;
+  bool hasMid;
   bool enabled;
 };
 
@@ -82,9 +85,9 @@ struct FeedbackAxis {
 };
 
 FeedbackCalibration feedbackCalibration[3] = {
-  { 0.0f, 0.0f, 10.0f, 170.0f, false },
-  { 0.0f, 0.0f, 10.0f, 170.0f, false },
-  { 0.0f, 0.0f, 10.0f, 170.0f, false }
+  { 0.0f, 0.0f, 10.0f, 170.0f, 0.0f, 0.0f, false, false },
+  { 0.0f, 0.0f, 10.0f, 170.0f, 0.0f, 0.0f, false, false },
+  { 0.0f, 0.0f, 10.0f, 170.0f, 0.0f, 0.0f, false, false }
 };
 
 FeedbackAxis feedbackAxis[3];
@@ -126,10 +129,40 @@ bool feedbackConfigureAxis(byte axis, float ratioAtMin, float ratioAtMax,
   feedbackCalibration[axis].ratioAtMax = ratioAtMax;
   feedbackCalibration[axis].angleAtMin = angleAtMin;
   feedbackCalibration[axis].angleAtMax = angleAtMax;
+  feedbackCalibration[axis].hasMid = false;
   feedbackCalibration[axis].enabled = true;
   feedbackAxis[axis].status = FEEDBACK_SETTLING;
   feedbackAxis[axis].hasSample = false;
   feedbackAxis[axis].sampleAttempted = false;
+  return true;
+}
+
+// Three-point piecewise-linear calibration compensates for modest
+// potentiometer/servo-angle nonlinearity without adding a heavy lookup table.
+bool feedbackConfigureAxis3Point(byte axis,
+                                 float ratioAtMin, float ratioAtMid, float ratioAtMax,
+                                 float angleAtMin, float angleAtMid, float angleAtMax) {
+  if (axis >= FEEDBACK_AXIS_COUNT) return false;
+
+  // Validate every point before changing the active calibration. A rejected
+  // update must never disable or overwrite a previously working mapping.
+  if (ratioAtMin < 0.02f || ratioAtMin > 0.98f ||
+      ratioAtMax < 0.02f || ratioAtMax > 0.98f ||
+      fabsf(ratioAtMax - ratioAtMin) < 0.05f ||
+      angleAtMax <= angleAtMin) return false;
+
+  float ratioLow = ratioAtMin < ratioAtMax ? ratioAtMin : ratioAtMax;
+  float ratioHigh = ratioAtMin > ratioAtMax ? ratioAtMin : ratioAtMax;
+  if (ratioAtMid <= ratioLow || ratioAtMid >= ratioHigh ||
+      angleAtMid <= angleAtMin || angleAtMid >= angleAtMax) return false;
+
+  // Endpoint validation is now guaranteed to pass, so commit the new mapping.
+  if (!feedbackConfigureAxis(axis, ratioAtMin, ratioAtMax, angleAtMin, angleAtMax))
+    return false;
+
+  feedbackCalibration[axis].ratioAtMid = ratioAtMid;
+  feedbackCalibration[axis].angleAtMid = angleAtMid;
+  feedbackCalibration[axis].hasMid = true;
   return true;
 }
 
@@ -146,8 +179,25 @@ void feedbackSetTarget(byte axis, float targetAngle) {
 
 float feedbackRatioToAngle(byte axis, float ratio) {
   FeedbackCalibration &cal = feedbackCalibration[axis];
+
+  // Use the closest calibrated segment. This also extrapolates using the
+  // nearest segment if a reading briefly falls just outside its endpoints.
+  if (cal.hasMid) {
+    bool increasing = cal.ratioAtMax > cal.ratioAtMin;
+    bool beforeMid = increasing ? ratio <= cal.ratioAtMid
+                                : ratio >= cal.ratioAtMid;
+    if (beforeMid) {
+      float fraction = (ratio - cal.ratioAtMin) /
+                       (cal.ratioAtMid - cal.ratioAtMin);
+      return cal.angleAtMin + fraction * (cal.angleAtMid - cal.angleAtMin);
+    }
+    float fraction = (ratio - cal.ratioAtMid) /
+                     (cal.ratioAtMax - cal.ratioAtMid);
+    return cal.angleAtMid + fraction * (cal.angleAtMax - cal.angleAtMid);
+  }
+
   float fraction = (ratio - cal.ratioAtMin) /
-                  (cal.ratioAtMax - cal.ratioAtMin);
+                   (cal.ratioAtMax - cal.ratioAtMin);
   return cal.angleAtMin + fraction * (cal.angleAtMax - cal.angleAtMin);
 }
 

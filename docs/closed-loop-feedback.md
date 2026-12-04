@@ -164,3 +164,14 @@ internal controllers remain in charge. If the group does not reach the OK
 condition before the existing arrival timeout, playback stops and reports the
 axis with the largest measured tracking error. No axis is commanded to push
 harder or independently chase another axis.
+
+
+## Two-point and three-point angle mapping
+
+The feedback manager supports both calibration forms. Two-point calibration
+uses one linear mapping between the measured minimum and maximum positions.
+Three-point calibration uses two linear segments (MIN-to-MID and MID-to-MAX),
+which can better represent a modest nonlinear potentiometer/servo response.
+The calibration wizard prints both configuration forms when a valid midpoint
+has been captured. Prefer the three-point line when all three measurements are
+valid; the midpoint must lie strictly between the endpoint ratios and angles.

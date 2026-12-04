@@ -128,12 +128,28 @@ void showAxis(byte axis) {
 
     CapturePoint &mid = captured[axis][CAPTURE_MID];
     if (mid.valid) {
+      Serial.print(F("  3-POINT: feedbackConfigureAxis3Point("));
+      Serial.print(axis);
+      Serial.print(F(", "));
+      Serial.print(low.ratio, 5);
+      Serial.print(F("f, "));
+      Serial.print(mid.ratio, 5);
+      Serial.print(F("f, "));
+      Serial.print(high.ratio, 5);
+      Serial.print(F("f, "));
+      Serial.print(low.angle, 1);
+      Serial.print(F("f, "));
+      Serial.print(mid.angle, 1);
+      Serial.print(F("f, "));
+      Serial.print(high.angle, 1);
+      Serial.println(F("f);"));
+
       float fraction = (mid.angle - low.angle) / (high.angle - low.angle);
       float expected = low.ratio + fraction * (high.ratio - low.ratio);
       float deviation = fabsf(mid.ratio - expected);
       Serial.print(F("  MID LINEARITY DEVIATION: "));
       Serial.print(deviation, 5);
-      Serial.println(F(" ratio units"));
+      Serial.println(F(" ratio units; 3-point mapping uses the measured midpoint."));
     }
   } else {
     Serial.println(F("  INCOMPLETE/INVALID: check angles, endpoint span and monotonicity."));
