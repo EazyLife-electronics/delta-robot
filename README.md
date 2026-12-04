@@ -44,9 +44,19 @@ points terminate a coalesced segment, so action locations and corners remain
 explicit stop points. The event buffer is never modified; playback simply
 plans one S-curve to the last point in a qualifying straight run.
 
-This first optimization removes redundant stops on straight runs. It does not
-blend corners or carry velocity through waypoints. Corner blending remains a
-separate future stage and must preserve workspace and servo-demand constraints.
+This first optimization removes redundant stops on straight runs. A separate
+corner-blend geometry helper is now present in both firmware folders. It builds
+a quadratic Bezier fillet from three consecutive Cartesian points, rejects
+degenerate/reversal/near-straight cases, checks that the requested trim fits
+inside both adjoining segments, and screens eight points through inverse
+kinematics and workspace limits.
+
+The helper is deliberately not connected to playback yet. Eight-point screening
+is not proof that every point on a continuous curve is reachable, and the
+existing straight-line S-curve planner does not yet provide arc-length path
+parameterization or curved-path joint-demand limits. Playback therefore keeps
+its current stop-at-corner behaviour until those pieces are implemented and
+compiled as a complete path planner.
 
 ## Hardware notes
 
