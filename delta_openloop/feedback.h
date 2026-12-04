@@ -29,6 +29,7 @@ const unsigned long FEEDBACK_TARGET_SETTLE_MS = 400;
 const unsigned long FEEDBACK_FAULT_CONFIRM_MS = 500;
 const unsigned long FEEDBACK_STARTUP_GRACE_MS = 700;
 const unsigned long FEEDBACK_REPORT_MS = 1000;
+const unsigned long FEEDBACK_ARRIVAL_TIMEOUT_MS = 3000;
 
 const byte FEEDBACK_UNCALIBRATED = 0;
 const byte FEEDBACK_OK = 1;
