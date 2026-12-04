@@ -35,6 +35,19 @@ No movement is automatically slowed or rejected by this monitor. Do not treat
 its output as a certified safe operating envelope; compare it with measured
 servo capability and feedback traces during unloaded commissioning.
 
+## Playback waypoint handling
+
+Consecutive recorded movement points are coalesced only when they remain
+forward and collinear within 0.12 mm. The first recorded pose is still handled
+as its own positioning move. Gripper/wrist events and non-collinear movement
+points terminate a coalesced segment, so action locations and corners remain
+explicit stop points. The event buffer is never modified; playback simply
+plans one S-curve to the last point in a qualifying straight run.
+
+This first optimization removes redundant stops on straight runs. It does not
+blend corners or carry velocity through waypoints. Corner blending remains a
+separate future stage and must preserve workspace and servo-demand constraints.
+
 ## Hardware notes
 
 - Arduino Nano (ATmega328P)
