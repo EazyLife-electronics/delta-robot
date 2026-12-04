@@ -283,8 +283,15 @@ float feedbackMaxTrackingError(byte &worstAxis) {
   return maximum;
 }
 
+bool feedbackAllAxesHaveTargets() {
+  for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
+    if (!feedbackAxis[i].hasTarget) return false;
+  }
+  return true;
+}
+
 bool feedbackAllAxesInTolerance() {
-  if (!feedbackAllAxesCalibrated()) return false;
+  if (!feedbackAllAxesCalibrated() || !feedbackAllAxesHaveTargets()) return false;
   for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
     if (!feedbackCalibration[i].enabled ||
         !feedbackAxis[i].hasSample ||
@@ -317,3 +324,4 @@ float feedbackGetError(byte axis) {
   if (axis >= FEEDBACK_AXIS_COUNT || !feedbackAxis[axis].hasSample) return 0.0f;
   return feedbackAxis[axis].errorDeg;
 }
+
