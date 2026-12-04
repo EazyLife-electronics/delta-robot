@@ -16,6 +16,6 @@ jobs:
         run: |
           arduino-cli core update-index
           arduino-cli core install arduino:avr
-          arduino-cli lib install Keypad
+          arduino-cli lib install Keypad LiquidCrystal_I2C
       - name: Compile open-loop Delta sketch (LCD disabled by default)
         run: arduino-cli compile --fqbn arduino:avr:nano delta_openloop
