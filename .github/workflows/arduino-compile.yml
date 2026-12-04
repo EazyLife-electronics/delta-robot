@@ -11,6 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Build and run adaptive arc-length host validation
+        run: |
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -I tools/arc_length_validation tools/arc_length_validation/arc_length_validation.cpp -o /tmp/arc_length_validation
+          /tmp/arc_length_validation
       - uses: arduino/setup-arduino-cli@v2
       - name: Install Arduino AVR core and libraries
         run: |
