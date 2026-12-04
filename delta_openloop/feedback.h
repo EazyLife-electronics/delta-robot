@@ -46,6 +46,12 @@ const byte FEEDBACK_RESPONSE_WAIT = 2;
 const byte FEEDBACK_RESPONSE_STOP_SENSOR = 3;
 const byte FEEDBACK_RESPONSE_STOP_TRACKING = 4;
 
+const byte FEEDBACK_GROUP_OPEN_LOOP = 0;
+const byte FEEDBACK_GROUP_CONTINUE = 1;
+const byte FEEDBACK_GROUP_HOLD = 2;
+const byte FEEDBACK_GROUP_STOP_SENSOR = 3;
+const byte FEEDBACK_GROUP_STOP_TRACKING = 4;
+
 struct FeedbackCalibration {
   float ratioAtMin;
   float ratioAtMax;
@@ -406,4 +412,26 @@ byte feedbackGetResponse(byte axis) {
   if (fb.persistentLag) return FEEDBACK_RESPONSE_OBSERVE_LAG;
   if (fb.status == FEEDBACK_SETTLING) return FEEDBACK_RESPONSE_WAIT;
   return FEEDBACK_RESPONSE_NORMAL;
+}
+
+
+// Group-level recovery decision for synchronized Delta motion.
+// OPEN_LOOP means feedback is not fully calibrated; retain legacy timing.
+// HOLD means keep the current waypoint active and allow natural settling.
+// STOP decisions are handled by the existing safety supervisor.
+byte feedbackGetGroupAction() {
+  if (!feedbackAllAxesCalibrated() || !feedbackAllAxesHaveTargets())
+    return FEEDBACK_GROUP_OPEN_LOOP;
+
+  bool needsHold = false;
+  for (byte i = 0; i < FEEDBACK_AXIS_COUNT; i++) {
+    byte status = feedbackAxis[i].status;
+    if (status == FEEDBACK_SENSOR_ERROR) return FEEDBACK_GROUP_STOP_SENSOR;
+    if (status == FEEDBACK_FAULT) return FEEDBACK_GROUP_STOP_TRACKING;
+    if (status == FEEDBACK_WARNING || status == FEEDBACK_SETTLING ||
+        feedbackAxis[i].persistentLag) needsHold = true;
+    if (!feedbackAxis[i].hasSample) needsHold = true;
+  }
+
+  return needsHold ? FEEDBACK_GROUP_HOLD : FEEDBACK_GROUP_CONTINUE;
 }
