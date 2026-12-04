@@ -1,11 +1,12 @@
 /*
-  EAZY LIFE - 5-servo Delta Pick-and-Place Robot   (OPEN-LOOP v2)
+  EAZY LIFE - 5-servo Delta Pick-and-Place Robot (FEEDBACK DEVELOPMENT)
   Arduino Nano ATmega328P
 
-  Files:  config.h      all tunable numbers (geometry, calibration, speeds)
-          kinematics.h  IK + microsecond servo output
-          motion.h      trapezoidal straight-line moves
-          ui_lcd.h      low-traffic LCD layer
+  Files:  config.h      geometry, servo calibration and motion settings
+          kinematics.h  IK + microsecond servo output + feedback targets
+          feedback.h    nonblocking MG996R feedback monitor
+          motion.h      synchronized quintic straight-line moves
+          ui_lcd.h      optional low-traffic LCD layer
 
   3x3 keypad + FN layer, continuous gripper, record / playback.
   Pins: see config.h  (keypad rows D2,D4,D7  cols D8,D11,D12  LCD I2C A4/A5)
@@ -17,6 +18,7 @@
 
 #include "config.h"
 #include "kinematics.h"
+#include "feedback.h"  // Closed-loop monitor module; not activated until calibration
 #include "motion.h"
 #include "ui_lcd.h"
 
@@ -59,6 +61,8 @@ bool fnHeld = false;
 enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
 bool manualMotionActive = false;
 MotionMode motionMode = MODE_IDLE;
+bool supervisorFaultLatched = false;
+int8_t supervisorFaultAxis = -1;
 float moveStartX, moveStartY, moveStartZ;
 unsigned long lastTickMs = 0, modeStartMs = 0;
 unsigned long lastManualMs = 0, lastWristMs = 0, lastGripperMs = 0, lastLcdMs = 0;
@@ -124,6 +128,31 @@ void updateLCD() {
   }
 }
 
+// -------------------- Feedback safety supervisor --------------------
+// A calibrated-axis fault freezes new trajectory commands. Servo outputs stay
+// attached and retain their last pulse command; we do not detach a loaded arm.
+void updateSafetySupervisor() {
+  if (supervisorFaultLatched) return;
+  int8_t faultAxis = feedbackFaultAxis();
+  if (faultAxis < 0) return;
+
+  supervisorFaultLatched = true;
+  supervisorFaultAxis = faultAxis;
+  playing = false;
+  paused = false;
+  recording = false;
+  manualMotionActive = false;
+  motionMode = MODE_IDLE;
+  playbackStartWristPending = false;
+  playbackStartGripperPending = false;
+  digitalWrite(FN_LED_PIN, HIGH);
+
+  Serial.print(F("SAFETY STOP: axis "));
+  Serial.println((char)('A' + faultAxis));
+  lcdMessage(F("SERVO FEEDBACK"), faultAxis == 0 ? F("AXIS A FAULT") :
+             (faultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
+}
+
 // -------------------- Recording helpers --------------------
 bool appendEvent(EventType type, int value, float x, float y, float z) {
   if (!recording || playing || paused) return false;
@@ -168,6 +197,7 @@ void recordMoveIfNeeded() {
 
 // -------------------- Manual control --------------------
 bool manualAllowed() {
+  if (supervisorFaultLatched) return false;
   // Allow a held jog key to re-plan from the interpolated position while moving.
   // Playback and pause always retain priority over manual input.
   return !playing && !paused &&
@@ -175,6 +205,7 @@ bool manualAllowed() {
 }
 
 void manualMove(float dx, float dy, float dz) {
+  if (supervisorFaultLatched) return;
   if (playing || paused || (motionMode != MODE_IDLE && !manualMotionActive)) return;
   finalizeWristAction();
   finalizeGripperAction();
@@ -241,6 +272,10 @@ void stopPlayback() {
 }
 
 void beginPlayback() {
+  if (supervisorFaultLatched) {
+    lcdMessage(F("SERVO FAULT"), F("Power cycle reset"));
+    return;
+  }
   if (recording) {
     finalizeMovementSegment();
     finalizeWristAction();
@@ -364,6 +399,26 @@ void updatePlayback() {
 
   if (motionMode == MODE_ARRIVAL_SETTLE) {
     if (now - modeStartMs < WAYPOINT_SETTLE_MS) return;
+
+    // With all three axes calibrated and commanded, verify actual arrival.
+    // Legacy timing remains available until complete feedback calibration exists.
+    byte groupAction = feedbackGetGroupAction();
+    if (groupAction == FEEDBACK_GROUP_HOLD) {
+      if (now - modeStartMs < WAYPOINT_SETTLE_MS + FEEDBACK_ARRIVAL_TIMEOUT_MS) return;
+
+      byte worstAxis = 0;
+      float worstError = feedbackMaxTrackingError(worstAxis);
+      Serial.print(F("ARRIVAL TIMEOUT: axis "));
+      Serial.print((char)('A' + worstAxis));
+      Serial.print(F(" error "));
+      Serial.println(worstError, 1);
+      stopPlayback();
+      lcdMessage(F("ARRIVAL TIMEOUT"),
+                 worstAxis == 0 ? F("AXIS A LAGGING") :
+                 (worstAxis == 1 ? F("AXIS B LAGGING") : F("AXIS C LAGGING")));
+      return;
+    }
+
     Event &e = events[playbackIndex];
 
     if (e.type == EVENT_GRIP) {
@@ -486,7 +541,12 @@ void handleKeypad() {
       }
     }
     else if (k == 'S') {
-      if (fnHeld) {
+      if (supervisorFaultLatched) {
+        lcdMessage(F("SERVO FEEDBACK"),
+                   supervisorFaultAxis == 0 ? F("AXIS A FAULT") :
+                   (supervisorFaultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
+      }
+      else if (fnHeld) {
         if (!recording) {
           if (playing) stopPlayback();
           eventCount = 0;
@@ -509,6 +569,10 @@ void handleKeypad() {
           recording = false;
           lcdMessage(F("RECORDING STOP"), F("Sequence saved"));
         }
+      } else if (supervisorFaultLatched) {
+        lcdMessage(F("SERVO FEEDBACK"),
+                   supervisorFaultAxis == 0 ? F("AXIS A FAULT") :
+                   (supervisorFaultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
       } else {
         finalizeMovementSegment();
         finalizeWristAction();
@@ -533,11 +597,21 @@ void setup() {
 
   // Servos remain detached at power-up. The first valid movement/action
   // attaches only the required servo group and sends its first command.
+  Serial.begin(115200);
+  feedbackBegin(millis());
+
+  // After measuring the endpoint ratios, configure each axis here:
+  // feedbackConfigureAxis(0, A_RATIO_AT_MIN, A_RATIO_AT_MAX, 10.0f, 170.0f);
+  // feedbackConfigureAxis(1, B_RATIO_AT_MIN, B_RATIO_AT_MAX, 10.0f, 170.0f);
+  // feedbackConfigureAxis(2, C_RATIO_AT_MIN, C_RATIO_AT_MAX, 10.0f, 170.0f);
+
   lcdInit();
-  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN-LOOP v2"));
+  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN LOOP READY"));
 }
 
 void loop() {
+  feedbackUpdate(millis());
+  updateSafetySupervisor();
   handleKeypad();
   updateManualMotion();
   updatePlayback();

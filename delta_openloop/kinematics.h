@@ -4,6 +4,7 @@
 #include <Servo.h>
 #include <math.h>
 #include "config.h"
+#include "feedback.h"
 
 Servo servoA, servoB, servoC, servoGripper, servoWrist;
 
@@ -77,6 +78,12 @@ bool moveToXYZ(float x, float y, float z) {
     servoC.attach(SERVO_C_PIN, SERVO_US_MIN, SERVO_US_MAX);
     deltaServosAttached = true;
   }
+  // The MG996R internal controller handles positioning. Feedback only
+  // observes how closely each axis follows these commanded angles.
+  feedbackSetTarget(0, a);
+  feedbackSetTarget(1, b);
+  feedbackSetTarget(2, c);
+
   servoA.writeMicroseconds(angleToUs(0, a));
   servoB.writeMicroseconds(angleToUs(1, b));
   servoC.writeMicroseconds(angleToUs(2, c));

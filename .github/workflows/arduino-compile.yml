@@ -2,7 +2,7 @@ name: Arduino compile
 
 on:
   push:
-    branches: [main, feature/openloop-motion-upgrade]
+    branches: [main, feature/openloop-motion-upgrade, feature/closed-loop-feedback-supervisor]
   pull_request:
     branches: [main]
 
@@ -17,9 +17,13 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install arduino:avr
           arduino-cli lib install Servo Keypad LiquidCrystal_I2C
-      - name: Compile open-loop Delta sketch (LCD disabled)
+      - name: Compile open-loop sketch (LCD disabled, feedback module included but inactive)
         run: arduino-cli compile --fqbn arduino:avr:nano delta_openloop
-      - name: Compile open-loop Delta sketch (LCD enabled)
+      - name: Compile open-loop sketch (LCD enabled)
         run: |
           sed -i 's/#define ENABLE_LCD 0/#define ENABLE_LCD 1/' delta_openloop/config.h
           arduino-cli compile --fqbn arduino:avr:nano delta_openloop
+      - name: Compile feedback calibration utility
+        run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_feedback
+      - name: Compile servo pulse calibration utility
+        run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_servos
