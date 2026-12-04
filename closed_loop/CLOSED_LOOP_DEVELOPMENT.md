@@ -86,6 +86,19 @@ to compensate for modest nonlinearity in the potentiometer/servo relationship.
 The capture utility prints a ready-to-copy configuration call for either
 method when the captured points pass validation.
 
+## Playback waypoint handling
+
+The playback scheduler coalesces only consecutive movement events that lie
+forward on the same straight line within a tight 0.12 mm cross-track tolerance.
+The initial recorded pose remains a separate positioning move. Any gripper or
+wrist event, reversal, or non-collinear point ends the run. Original event
+records are not altered; the planner targets the last point in the eligible
+run with one jerk-limited S-curve. Each run still starts and ends at rest, and
+closed-loop arrival supervision is applied at the resulting segment endpoint.
+
+This reduces redundant stops on straight runs without corner cutting. It is
+not corner blending and does not carry velocity through a waypoint.
+
 ## Joint-space demand monitoring
 
 Both firmware versions estimate peak commanded servo-axis velocity, acceleration,
