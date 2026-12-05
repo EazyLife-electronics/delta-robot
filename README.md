@@ -62,9 +62,7 @@ Delta geometry transforms a smooth Cartesian path into individual joint demands.
 Reports are compiled out by default (`DEBUG_DEMAND 0` in both firmware configs); enable
 that flag only when collecting traces because UART activity can disturb servo pulses.
 Closed-loop periodic feedback snapshots are separately controlled by `DEBUG_FEEDBACK 0`.
-In `openloop/` the monitor is compiled out by default (`DEBUG_DEMAND 0` in `config.h`); set it to 1 to start Serial and print the report. Keep it off for normal runs because UART interrupts can disturb the servo pulses. No movement is automatically slowed or rejected by this monitor. Do not treat
-its output as a certified safe operating envelope; compare it with measured
-servo capability and feedback traces during unloaded commissioning.
+In both firmware folders the monitor is compiled out by default (`DEBUG_DEMAND 0` in each `config.h`); set it to 1 only when collecting traces because UART activity can disturb servo pulses. In `closed_loop/`, periodic feedback snapshots are separately controlled by `DEBUG_FEEDBACK 0`. No movement is automatically slowed or rejected by the demand monitor. Do not treat its output as a certified safe operating envelope; compare it with measured servo capability and feedback traces during unloaded commissioning.
 
 ## Playback waypoint handling
 
