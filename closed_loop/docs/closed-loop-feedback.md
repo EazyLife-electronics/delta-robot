@@ -14,6 +14,10 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
   WARNING, FAULT, or SENSOR_ERROR.
 - Tracking error is evaluated only after that axis' commanded angle has
   remained stable for 400 ms, reducing false alarms during a moving trajectory.
+- Any target change of 0.01 degrees or more restarts the settling timer, so
+  slow per-tick trajectories are not mistaken for a stationary target.
+- The function LED remains on while a feedback safety fault is latched, even
+  when keypad handling updates the FN indicator.
 - The playback arrival manager waits for all three calibrated axes to report
   OK before advancing to the next waypoint. It allows the normal 150 ms
   waypoint settle period, then waits up to 3 seconds for feedback-confirmed
