@@ -101,6 +101,13 @@ bool fnHeld = false;
 
 enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
 MotionMode motionMode = MODE_IDLE;
+bool homed=false, gotoActive=false, gotoPending=false;
+bool playAfterHoming=false, playNeedsHomeAfterGoto=false, gotoTargetIsHome=false;
+float pendingGotoX=0,pendingGotoY=0,pendingGotoZ=0;
+unsigned long gotoLastTickMs=0;
+void beginPlayback();
+bool startGoto(float x,float y,float z);
+void startPendingGoto();
 const byte RAMP_NONE=0, RAMP_PAUSE=1, RAMP_RESUME=2, RAMP_STOP=3;
 byte playbackRampMode=RAMP_NONE;
 float playbackRampStartRate=1.0f;
@@ -140,6 +147,7 @@ void buildLcdRow(byte r, char *out) {          // out must hold 17 chars
   switch (r) {
     case 0:
       if (supervisorFaultLatched)    snprintf_P(out, 17, PSTR("FAULT AXIS %c"), (char)('A'+supervisorFaultAxis));
+      else if (gotoActive || gotoPending) snprintf_P(out, 17, PSTR("MOVING TO POSE"));
       else if (memoryFull)           snprintf_P(out, 17, PSTR("MEM FULL PTS:%d"), eventCount);
       else if (recording)            snprintf_P(out, 17, PSTR("REC PTS:%d/%d"), eventCount, MAX_EVENTS);
       else if (playing && paused)    snprintf_P(out, 17, PSTR("PAUSE PTS:%d/%d"), eventCount, MAX_EVENTS);
@@ -166,7 +174,7 @@ void buildLcdRow(byte r, char *out) {          // out must hold 17 chars
 // At most ONE row is written per call, and only if its text changed.
 void updateLCD() {
   if (lcdMessageActive()) return;
-  if (!LCD_UPDATE_DURING_TRAVEL && motionMode == MODE_TRAVEL) return;
+  if (!LCD_UPDATE_DURING_TRAVEL && (motionMode == MODE_TRAVEL || gotoActive)) return;
   unsigned long now = millis();
   if (now - lastLcdMs < LCD_ROW_INTERVAL_MS) return;
   lastLcdMs = now;
@@ -196,6 +204,7 @@ void updateSafetySupervisor() {
   motionMode = MODE_IDLE;
   playbackStartWristPending = false;
   playbackStartGripperPending = false;
+  gotoActive=false; gotoPending=false; playAfterHoming=false; playNeedsHomeAfterGoto=false;
   playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
   jogHardStop();
   digitalWrite(FN_LED_PIN, HIGH);
@@ -249,7 +258,7 @@ void recordMoveIfNeeded() {
 }
 
 // -------------------- Manual control: velocity-mode jog --------------------
-bool manualAllowed() { return !supervisorFaultLatched && !playing && !paused && motionMode==MODE_IDLE; }
+bool manualAllowed() { return !supervisorFaultLatched && !playing && !paused && motionMode==MODE_IDLE && !gotoActive; }
 bool jogAtRest() { return jogVel[0]==0.0f && jogVel[1]==0.0f && jogVel[2]==0.0f; }
 void jogHardStop() {
   for(byte i=0;i<3;i++) { jogVel[i]=0; jogAcc[i]=0; jogDir[i]=0; jogBlocked[i]=false; jogBlockedDirection[i]=0; }
@@ -270,6 +279,15 @@ void updateJog() {
   unsigned long now=millis(); if(now-lastJogMs<MOTION_TICK_MS) return;
   float dt=(now-lastJogMs)/1000.0f; if(dt>0.05f) dt=0.05f; lastJogMs=now;
   if(!manualAllowed()) { jogHardStop(); return; }
+  if(gotoPending) {
+    for(byte i=0;i<3;i++) jogSlew(i,0.0f,dt);
+    if(jogAtRest()) startPendingGoto();
+    return;
+  }
+  if(!homed) {
+    if(jogDir[0]!=0 || jogDir[1]!=0 || jogDir[2]!=0) startGoto(HOME_X,HOME_Y,HOME_Z);
+    return;
+  }
   bool starting=jogAtRest() && (jogDir[0]!=0 || jogDir[1]!=0 || jogDir[2]!=0);
   if(starting && recording) { finalizeWristAction(); finalizeGripperAction(); }
   float speed=jogSpeedMMs();
@@ -331,6 +349,56 @@ bool validLinearPath(float x0,float y0,float z0,float x1,float y1,float z1) {
   return true;
 }
 
+bool startGoto(float x,float y,float z) {
+  if(supervisorFaultLatched || playing || paused || gotoActive || !jogAtRest()) return false;
+  if(!validXYZ(x,y,z)) { lcdMessage(F("POSE INVALID"),F("Check config.h")); return false; }
+  float sx=homed?targetX:PARK_X, sy=homed?targetY:PARK_Y, sz=homed?targetZ:PARK_Z;
+  if(!validLinearPath(sx,sy,sz,x,y,z)) { lcdMessage(F("GOTO PATH BAD"),F("Check HOME/PARK")); return false; }
+  if(recording) { finalizeMovementSegment(); finalizeWristAction(); finalizeGripperAction(); recording=false; }
+  jogHardStop();
+  if(!homed) {
+    if(!moveToXYZ(PARK_X,PARK_Y,PARK_Z)) { lcdMessage(F("PARK INVALID"),F("Check config.h")); return false; }
+    homed=true;
+  }
+  gotoTargetIsHome=fabsf(x-HOME_X)<0.001f && fabsf(y-HOME_Y)<0.001f && fabsf(z-HOME_Z)<0.001f;
+  motionPlan(targetX,targetY,targetZ,x,y,z,GOTO_SPEED_MMS,GOTO_ACCEL_MMS2,GOTO_JERK_MMS3,millis());
+  gotoActive=true; gotoLastTickMs=0;
+  return true;
+}
+
+void requestGoto(float x,float y,float z,const __FlashStringHelper *line1) {
+  if(supervisorFaultLatched || playing || paused || gotoActive || gotoPending) return;
+  if(!validXYZ(x,y,z)) { lcdMessage(F("POSE INVALID"),F("Check config.h")); return; }
+  pendingGotoX=x; pendingGotoY=y; pendingGotoZ=z; gotoPending=true;
+  jogDir[0]=jogDir[1]=jogDir[2]=0.0f;
+  if(jogAtRest()) startPendingGoto();
+  else lcdMessage(F("SLOWING DOWN"),line1);
+}
+
+void startPendingGoto() {
+  if(!gotoPending || !jogAtRest()) return;
+  float x=pendingGotoX,y=pendingGotoY,z=pendingGotoZ; gotoPending=false;
+  if(startGoto(x,y,z)) lcdMessage(gotoTargetIsHome?F("GOING HOME"):F("GOING TO PARK"),F("STOP key aborts"));
+}
+
+void updateGoto() {
+  if(!gotoActive) return;
+  unsigned long now=millis(); if(now-gotoLastTickMs<MOTION_TICK_MS) return;
+  gotoLastTickMs=now;
+  float x,y,z; bool done=motionSample((now-mv.t0)/1000.0f,x,y,z);
+  if(!moveToXYZ(x,y,z)) { gotoActive=false; playAfterHoming=false; playNeedsHomeAfterGoto=false; lcdMessage(F("GOTO ERROR"),F("Stopped")); return; }
+  if(done) {
+    gotoActive=false; lcdMessage(F("POSE REACHED"),F("Ready"));
+    if(playAfterHoming) {
+      if(playNeedsHomeAfterGoto && !gotoTargetIsHome) {
+        playNeedsHomeAfterGoto=false;
+        if(startGoto(HOME_X,HOME_Y,HOME_Z)) { playAfterHoming=true; lcdMessage(F("HOMING..."),F("Play starts after")); }
+        else { playAfterHoming=false; lcdMessage(F("HOME FAILED"),F("Play cancelled")); }
+      } else { playAfterHoming=false; beginPlayback(); }
+    }
+  }
+}
+
 bool playbackPathPreflight() {
   float sx=targetX, sy=targetY, sz=targetZ;
   for(byte i=0;i<eventCount;i++) {
@@ -350,7 +418,18 @@ void beginPlayback() {
     lcdMessage(F("SERVO FAULT"), F("Power cycle reset"));
     return;
   }
+  if(gotoPending) {
+    jogDir[0]=jogDir[1]=jogDir[2]=0.0f; jogRequireRelease=true;
+    playAfterHoming=true;
+    playNeedsHomeAfterGoto=!(fabsf(pendingGotoX-HOME_X)<0.001f && fabsf(pendingGotoY-HOME_Y)<0.001f && fabsf(pendingGotoZ-HOME_Z)<0.001f);
+    return;
+  }
+  if(gotoActive) { jogHardStop(); playAfterHoming=true; playNeedsHomeAfterGoto=!gotoTargetIsHome; return; }
   jogHardStop();
+  if(!homed) {
+    if(startGoto(HOME_X,HOME_Y,HOME_Z)) { playAfterHoming=true; playNeedsHomeAfterGoto=false; lcdMessage(F("HOMING..."),F("Play starts after")); }
+    return;
+  }
   if (recording) {
     finalizeMovementSegment();
     finalizeWristAction();
@@ -599,19 +678,27 @@ void handleKeypad() {
       break;
     }
   }
-  digitalWrite(FN_LED_PIN, (fnHeld || supervisorFaultLatched) ? HIGH : LOW);
+  digitalWrite(FN_LED_PIN, (fnHeld || supervisorFaultLatched || gotoActive || gotoPending) ? HIGH : LOW);
 
   float jx=0,jy=0,jz=0; bool anyJogKeyDown=false;
+  bool downXp=false,downXn=false,downZp=false,downZn=false;
   for(byte i=0;i<LIST_MAX;i++) {
     KeyState ks=keypad.key[i].kstate; if(ks!=PRESSED && ks!=HOLD) continue;
     char k=keypad.key[i].kchar;
     if(k!='X'&&k!='x'&&k!='Y'&&k!='y'&&k!='Z'&&k!='z') continue;
     anyJogKeyDown=true; if(fnHeld) continue;
-    switch(k) { case 'X':jx++;break; case 'x':jx--;break; case 'Y':jy++;break; case 'y':jy--;break; case 'Z':jz++;break; case 'z':jz--;break; }
+    switch(k) { case 'X':jx++;downXp=true;break; case 'x':jx--;downXn=true;break; case 'Y':jy++;break; case 'y':jy--;break; case 'Z':jz++;downZp=true;break; case 'z':jz--;downZn=true;break; }
   }
   if(jogRequireRelease) { if(!anyJogKeyDown) jogRequireRelease=false; else jx=jy=jz=0; }
   float jlen=sqrtf(jx*jx+jy*jy+jz*jz); if(jlen>0) {jx/=jlen;jy/=jlen;jz/=jlen;}
   jogDir[0]=jx;jogDir[1]=jy;jogDir[2]=jz;
+
+  static unsigned long homeChordMs=0,parkChordMs=0;
+  static bool homeFired=false,parkFired=false;
+  if(!fnHeld && downZp && downZn) { if(homeChordMs==0) homeChordMs=now; else if(!homeFired && now-homeChordMs>=CHORD_HOLD_MS) { homeFired=true; requestGoto(HOME_X,HOME_Y,HOME_Z,F("GOING HOME")); } }
+  else { homeChordMs=0; homeFired=false; }
+  if(!fnHeld && downXp && downXn) { if(parkChordMs==0) parkChordMs=now; else if(!parkFired && now-parkChordMs>=CHORD_HOLD_MS) { parkFired=true; requestGoto(PARK_X,PARK_Y,PARK_Z,F("GOING TO PARK")); } }
+  else { parkChordMs=0; parkFired=false; }
 
   for (byte i = 0; i < LIST_MAX; i++) {
     char k = keypad.key[i].kchar;
@@ -655,6 +742,11 @@ void handleKeypad() {
       }
       else if (fnHeld) {
         if (!recording) {
+          jogHardStop();
+          if(gotoActive || gotoPending || !homed) {
+            if(!gotoActive && !gotoPending && startGoto(HOME_X,HOME_Y,HOME_Z)) lcdMessage(F("HOMING..."),F("Then press REC"));
+            continue;
+          }
           if (playing) stopPlayback();
           eventCount = 0;
           memoryFull = false;
@@ -682,6 +774,7 @@ void handleKeypad() {
                    (supervisorFaultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
       } else {
         jogHardStop();
+        gotoActive=false; gotoPending=false; playAfterHoming=false; playNeedsHomeAfterGoto=false;
         finalizeMovementSegment();
         finalizeWristAction();
         finalizeGripperAction();
@@ -704,6 +797,7 @@ void setup() {
 
   keypad.setDebounceTime(DEBOUNCE_MS);
   keypad.setHoldTime(MANUAL_REPEAT_MS);
+  targetX=PARK_X; targetY=PARK_Y; targetZ=PARK_Z;
 
   // Servos remain detached at power-up. The first valid movement/action
   // attaches only the required servo group and sends its first command.
@@ -723,6 +817,7 @@ void loop() {
   feedbackUpdate(millis());
   updateSafetySupervisor();
   handleKeypad();
+  updateGoto();
   updateJog();
   updatePlayback();
   updateLCD();
