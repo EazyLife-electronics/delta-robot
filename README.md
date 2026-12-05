@@ -5,7 +5,8 @@ Arduino Nano firmware for the 5-servo Delta pick-and-place robot.
 ## Repository layout
 
 - `openloop/` — standalone open-loop firmware. This is the original motion-upgrade baseline and does not depend on feedback sensors.
-- `closed_loop/` — feedback-supervised firmware, feedback calibration utility, servo pulse calibration utility, and closed-loop documentation.
+- `closed_loop/` — feedback-supervised firmware and closed-loop documentation.
+- `tools/` — shared standalone feedback-capture and servo-pulse calibration utilities.
 - `eazylife_deltabot.ino` — preserved legacy/original sketch. Kept unchanged as a reference.
 
 ## Which firmware should I use?
@@ -97,4 +98,4 @@ See `closed_loop/docs/closed-loop-feedback.md` for wiring, calibration and super
 
 ## Build
 
-GitHub Actions compiles both firmware versions and both calibration utilities on every pull request to main.
+GitHub Actions compiles both firmware versions and the shared utilities in `tools/` on every pull request to main.
