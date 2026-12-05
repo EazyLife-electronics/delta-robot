@@ -241,7 +241,7 @@ bool validLinearPath(float x0,float y0,float z0,float x1,float y1,float z1) {
   // Preflight intermediate Cartesian poses so a goto cannot knowingly start
   // along a straight segment that leaves the reachable workspace/IK envelope.
   for(byte i=1;i<=8;i++) {
-    float t=(float)i/8.0f;
+    float t=(float)i/9.0f;
     if(!validXYZ(x0+(x1-x0)*t,y0+(y1-y0)*t,z0+(z1-z0)*t)) return false;
   }
   return true;
