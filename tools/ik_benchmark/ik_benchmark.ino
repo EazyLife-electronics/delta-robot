@@ -8,7 +8,7 @@
 */
 
 #include <Arduino.h>
-#include "../../openloop/kinematics.h"
+#include <kinematics.h>
 
 const float IK_BENCH_STEP_MM = 20.0f;
 
