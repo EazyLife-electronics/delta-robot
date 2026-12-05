@@ -1,5 +1,7 @@
 name: Arduino compile
 
+# Experimental curved-path prototypes are intentionally excluded until validated and integrated.
+
 on:
   push:
     branches: [main, chore/reorganize-openloop-closedloop]
@@ -26,6 +28,8 @@ jobs:
       - name: Compile closed-loop firmware
         run: arduino-cli compile --fqbn arduino:avr:nano closed_loop
       - name: Compile feedback calibration utility
-        run: arduino-cli compile --fqbn arduino:avr:nano closed_loop/tools/calibrate_feedback
+        run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_feedback
       - name: Compile servo pulse calibration utility
-        run: arduino-cli compile --fqbn arduino:avr:nano closed_loop/tools/calibrate_servos
+        run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_servos
+      - name: Compile Nano IK timing benchmark
+        run: arduino-cli compile --fqbn arduino:avr:nano --build-property compiler.cpp.extra_flags="-I${GITHUB_WORKSPACE}/openloop" tools/ik_benchmark
