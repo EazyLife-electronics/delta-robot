@@ -52,7 +52,7 @@ uses A4/A5. Do not connect the LCD and Axis C feedback to those pins together.
    ground, and cannot exceed the Nano's 0-5 V input range.
 2. Position one servo at a known angle using a separate safe controller. The
    capture utility does not drive servo signal pins.
-3. Upload `tools/calibrate_feedback/calibrate_feedback.ino` and open Serial
+3. Upload `../../tools/calibrate_feedback/calibrate_feedback.ino` and open Serial
    Monitor at 115200 baud with newline enabled.
 4. After the servo has stopped, enter a command such as
    `A MIN 20`. This records 32 ratiometric samples for axis A at the known
