@@ -14,6 +14,10 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
   WARNING, FAULT, or SENSOR_ERROR.
 - Tracking error is evaluated only after that axis' commanded angle has
   remained stable for 400 ms, reducing false alarms during a moving trajectory.
+- Any target change of 0.01 degrees or more restarts the settling timer, so
+  slow per-tick trajectories are not mistaken for a stationary target.
+- The function LED remains on while a feedback safety fault is latched, even
+  when keypad handling updates the FN indicator.
 - The playback arrival manager waits for all three calibrated axes to report
   OK before advancing to the next waypoint. It allows the normal 150 ms
   waypoint settle period, then waits up to 3 seconds for feedback-confirmed
@@ -21,8 +25,22 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
   with the largest absolute tracking error.
 - Live tracking error is maintained during movement for diagnostics, while
   warning/fault classification is deferred until the target has settled.
+- Persistent same-direction lag is diagnostic during a moving segment; the
+  group HOLD decision is applied at waypoint arrival, not as a mid-segment halt.
+  Sensor errors and confirmed settled tracking faults still trigger the safety
+  latch. No uncalibrated lag threshold is used to interrupt a moving trajectory.
 - If all three axes are not calibrated and have valid targets, the existing
   open-loop waypoint timing is retained.
+- Before playback starts, every recorded straight segment is checked at eight
+  intermediate Cartesian poses. Repeat mode also checks the closing leg; an
+  unreachable sampled path is refused before motion begins. Eight samples are a
+  practical preflight, not a continuous collision check or substitute for a
+  physical workspace/clearance assessment.
+- Playback Pause, Resume and Stop use a configurable 1-second smooth time ramp.
+  This scales the existing S-curve clock; it is a software smoothness aid, not a
+  certified acceleration/jerk limit or emergency stop.
+- The closed-loop sketch uses velocity-mode manual jogging with acceleration/jerk-limited velocity tracking; jog speed is scaled by the existing step-level control. This removes the old 120 ms step-replan pattern. HOME/PARK poses are configurable, and the first jog/record/play request moves slowly from the assumed PARK pose to HOME. Play starts automatically after homing; jogging requires releasing and pressing the jog key again, and FN+Record requires a second press. This is not sensor-based homing; physically park the arm before power-up.
+- Servo-demand Serial reports are compiled out by default (`DEBUG_DEMAND 0`) to avoid unnecessary UART activity during motion.
 - The monitor does not generate servo pulses and does not run a competing PID.
   The MG996R's internal controller remains responsible for positioning.
 - Feedback is disabled by default because endpoint measurements have not yet
@@ -52,7 +70,7 @@ uses A4/A5. Do not connect the LCD and Axis C feedback to those pins together.
    ground, and cannot exceed the Nano's 0-5 V input range.
 2. Position one servo at a known angle using a separate safe controller. The
    capture utility does not drive servo signal pins.
-3. Upload `tools/calibrate_feedback/calibrate_feedback.ino` and open Serial
+3. Upload `../../tools/calibrate_feedback/calibrate_feedback.ino` and open Serial
    Monitor at 115200 baud with newline enabled.
 4. After the servo has stopped, enter a command such as
    `A MIN 20`. This records 32 ratiometric samples for axis A at the known
@@ -76,10 +94,12 @@ safe method before each capture.
 ## Current limitation
 
 This is the feedback sensing and tracking-supervision foundation, not yet a
-validated closed-loop correction controller. A serial diagnostic snapshot is
-printed once per second at 115200 baud. It reports raw wiper/reference ADC
-values, measured angle, commanded angle, tracking error, and status for each
-axis. The three axes are sampled in rotation, one axis per 10 ms loop interval
+validated closed-loop correction controller. Periodic serial diagnostics are disabled by default (`DEBUG_FEEDBACK 0` in
+`closed_loop/config.h`) to avoid UART interrupts disturbing servo pulses. Set
+it to 1 when collecting feedback traces; it prints once per second at 115200
+baud with raw wiper/reference ADC values, measured angle, commanded angle,
+tracking error, and status for each axis. Keep it off for normal motion if
+pulse jitter is a concern. Fault-latch and arrival-timeout messages remain available over Serial even when periodic snapshots are disabled. The three axes are sampled in rotation, one axis per 10 ms loop interval
 (approximately one fresh sample per axis every 30 ms). It measures following error, reports persistent same-direction lag, and flags
 abnormal tracking; it intentionally does not alter the commanded servo
 position to chase the measured angle. After real feedback data is collected,
@@ -175,3 +195,19 @@ which can better represent a modest nonlinear potentiometer/servo response.
 The calibration wizard prints both configuration forms when a valid midpoint
 has been captured. Prefer the three-point line when all three measurements are
 valid; the midpoint must lie strictly between the endpoint ratios and angles.
+
+
+## Hardware commissioning checklist
+
+A successful compile is not proof of safe or accurate movement. Before increasing speed:
+
+1. Keep the mechanism unloaded or mechanically supported and clear of obstructions. Verify the external servo supply, common ground, and safe Nano input voltages.
+2. Use `tools/calibrate_servos/calibrate_servos.ino` to characterize each servo individually. Record actual neutral pulse and pulse-per-degree values; do not copy assumed values between servos.
+3. Measure the actual Delta geometry (base/platform radii and upper/lower arm lengths) and replace provisional geometry constants only with measured values.
+4. Capture MIN/MID/MAX feedback points independently for axes A, B and C. Enable an axis only after its wiring, monotonicity and angle mapping have been checked.
+5. Confirm the arm is physically at the configured PARK pose before powering the servos. HOME/PARK is assumed-position homing, not a Cartesian position measurement.
+6. Start at speed level 0 with `DEBUG_DEMAND 0`, `DEBUG_FEEDBACK 0`, and the LCD disconnected while A4/A5 carry axis C feedback. Observe for unexpected motion, vibration, pulse jitter and tracking warnings.
+7. Run a repeatability test: command the same 10 reachable points for 20 cycles and record the measured final position at each point. Compare repeatability separately from absolute geometric accuracy.
+8. Increase speed and acceleration gradually only after low-speed results are stable. Enable Serial diagnostics only for controlled trace collection, then turn them off for normal motion.
+
+Workspace samples, feedback thresholds and S-curve settings are development safeguards, not certified mechanical limits. Keep an independent means of removing servo power available.
