@@ -55,6 +55,7 @@ const float PLAY_SPEED_MIN_MMS = 8.0f;        // cruise speed at step level 0
 const float PLAY_SPEED_MAX_MMS = 80.0f;       // cruise speed at step level 14
 const float PLAY_ACCEL_MMS2    = 150.0f;      // maximum Cartesian acceleration (mm/s^2)
 const float PLAY_JERK_MMS3     = 1200.0f;     // maximum Cartesian jerk (mm/s^3); provisional starting limit
+const unsigned long PLAYBACK_RAMP_MS = 1000;  // smooth playback pause/resume/stop ramp
 
 // -------------------- Manual jog (velocity mode) --------------------
 const float JOG_SPEED_MIN_MMS = 3.0f;
