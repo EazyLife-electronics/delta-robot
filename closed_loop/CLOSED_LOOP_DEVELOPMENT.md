@@ -16,14 +16,15 @@ sketch adds a monitor-only feedback supervisor while preserving the open-loop ba
 |---|---:|---:|---:|
 | A | D3 | A0 | A1 |
 | B | D5 | A2 | A3 |
-| C | D6 | A4 | A5 |
+| C | D6 | A6 | A7 |
 
 Use only high-impedance taps. Do not disconnect or bypass the servo's internal
 potentiometer. Nano ground and servo supply ground must be common. Never allow
 an analog input to exceed the Nano's 0–5 V range.
 
-A4/A5 are the I2C pins on the classic Nano. Keep the LCD disabled while they
-are used for axis C feedback.
+A6/A7 are analog-input-only pins on the classic ATmega328P Nano and are suitable
+for analog feedback reads. A4/A5 remain available for the I2C LCD; LCD support
+is disabled by default until physically connected and tested.
 
 ## Calibration procedure
 
@@ -112,4 +113,4 @@ stops at corners and action events.
 
 Both firmware versions estimate peak commanded servo-axis velocity, acceleration,
 and jerk from successive inverse-kinematics setpoints during each Cartesian move.
-Command-demand reports are disabled by default (`DEBUG_DEMAND 0` in `closed_loop/config.h`); enable them only when collecting traces because UART activity can disturb servo pulses. Periodic feedback snapshots are separately controlled by `DEBUG_FEEDBACK 0`. These estimates are not measurements of actual shaft motion or validated MG996R limits. No movement is automatically slowed or rejected by the demand monitor; compare any collected traces with measured servo capability during unloaded commissioning.
+Command-demand reports are disabled by default (`DEBUG_DEMAND 0` in `closed_loop/config.h`); enable them only when collecting traces because UART activity can disturb servo pulses. Periodic feedback snapshots, safety-stop messages and arrival-timeout diagnostics are separately controlled by `DEBUG_FEEDBACK 0`. These estimates are not measurements of actual shaft motion or validated MG996R limits. No movement is automatically slowed or rejected by the demand monitor; compare any collected traces with measured servo capability during unloaded commissioning.

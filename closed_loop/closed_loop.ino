@@ -208,8 +208,10 @@ void updateSafetySupervisor() {
   jogHardStop();
   digitalWrite(FN_LED_PIN, HIGH);
 
+#if DEBUG_FEEDBACK
   Serial.print(F("SAFETY STOP: axis "));
   Serial.println((char)('A' + faultAxis));
+#endif
   lcdMessage(F("SERVO FEEDBACK"), faultAxis == 0 ? F("AXIS A FAULT") :
              (faultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
 }
@@ -589,10 +591,12 @@ void updatePlayback() {
 
       byte worstAxis = 0;
       float worstError = feedbackMaxTrackingError(worstAxis);
+#if DEBUG_FEEDBACK
       Serial.print(F("ARRIVAL TIMEOUT: axis "));
       Serial.print((char)('A' + worstAxis));
       Serial.print(F(" error "));
       Serial.println(worstError, 1);
+#endif
       stopPlayback();
       lcdMessage(F("ARRIVAL TIMEOUT"),
                  worstAxis == 0 ? F("AXIS A LAGGING") :
@@ -797,7 +801,9 @@ void setup() {
 
   // Servos remain detached at power-up. The first valid movement/action
   // attaches only the required servo group and sends its first command.
+#if DEBUG_DEMAND || DEBUG_FEEDBACK
   Serial.begin(115200);
+#endif
   feedbackBegin(millis());
 
   // After measuring the endpoint ratios, configure each axis here:
@@ -806,7 +812,7 @@ void setup() {
   // feedbackConfigureAxis(2, C_RATIO_AT_MIN, C_RATIO_AT_MAX, 10.0f, 170.0f);
 
   lcdInit();
-  lcdMessage(F("EAZY DELTA 5AX"), F("OPEN LOOP READY"));
+  lcdMessage(F("EAZY DELTA 5AX"), F("CLOSED LOOP READY"));
 }
 
 void loop() {
