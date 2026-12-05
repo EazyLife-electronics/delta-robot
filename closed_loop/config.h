@@ -55,6 +55,23 @@ const float PLAY_SPEED_MIN_MMS = 8.0f;        // cruise speed at step level 0
 const float PLAY_SPEED_MAX_MMS = 80.0f;       // cruise speed at step level 14
 const float PLAY_ACCEL_MMS2    = 150.0f;      // maximum Cartesian acceleration (mm/s^2)
 const float PLAY_JERK_MMS3     = 1200.0f;     // maximum Cartesian jerk (mm/s^3); provisional starting limit
+const unsigned long PLAYBACK_RAMP_MS = 1000;  // smooth playback pause/resume/stop ramp
+
+// -------------------- Home / park (assumed physical pose; no Cartesian position sensor) --------------------
+const float HOME_X=0, HOME_Y=0, HOME_Z=-150;
+const float PARK_X=0, PARK_Y=0, PARK_Z=-150;
+const float GOTO_SPEED_MMS=25.0f;
+const float GOTO_ACCEL_MMS2=80.0f;
+const float GOTO_JERK_MMS3=400.0f;
+const unsigned long CHORD_HOLD_MS=1000;
+
+// -------------------- Manual jog (velocity mode) --------------------
+const float JOG_SPEED_MIN_MMS = 3.0f;
+const float JOG_SPEED_MAX_MMS = 40.0f;
+const float JOG_ACCEL_MMS2 = 120.0f;
+const float JOG_JERK_MMS3 = 800.0f;
+#define DEBUG_DEMAND 0
+#define DEBUG_FEEDBACK 0  // periodic feedback Serial snapshots off by default to protect servo pulse timing
 
 // -------------------- UI timing / limits --------------------
 const unsigned long DEBOUNCE_MS             = 35;
