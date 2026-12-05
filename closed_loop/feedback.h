@@ -15,6 +15,7 @@
 
 #include <Arduino.h>
 #include <math.h>
+#include "config.h"
 
 const byte FEEDBACK_AXIS_COUNT = 3;
 const byte FEEDBACK_A_PIN[3] = { A0, A2, A4 }; // potentiometer wiper
@@ -366,10 +367,12 @@ bool feedbackUpdate(unsigned long nowMs) {
     if (nextAxis >= FEEDBACK_AXIS_COUNT) nextAxis = 0;
   }
 
+#if DEBUG_FEEDBACK
   if (nowMs - feedbackLastReportMs >= FEEDBACK_REPORT_MS) {
     feedbackLastReportMs = nowMs;
     feedbackPrintDiagnostics();
   }
+#endif
   return sampled;
 }
 
