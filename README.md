@@ -42,6 +42,8 @@ physically return it to PARK before the next power-up:
 - FN+Record and Play also home first if the arm has not been homed yet. Play starts
   automatically after homing; for jogging, release the key after homing and press it
   again. FN+Record requires a second press after homing completes.
+- Playback checks each recorded straight segment at eight intermediate poses before
+  starting. If any sampled pose is outside the reachable workspace, playback is refused.
 
 ## Joint-space demand monitoring
 
