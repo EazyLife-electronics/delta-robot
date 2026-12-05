@@ -134,7 +134,8 @@ void adjustStepLevel(int delta) {
 void buildLcdRow(byte r, char *out) {          // out must hold 17 chars
   switch (r) {
     case 0:
-      if (memoryFull)                snprintf_P(out, 17, PSTR("MEM FULL PTS:%d"), eventCount);
+      if (supervisorFaultLatched)    snprintf_P(out, 17, PSTR("FAULT AXIS %c"), (char)('A'+supervisorFaultAxis));
+      else if (memoryFull)           snprintf_P(out, 17, PSTR("MEM FULL PTS:%d"), eventCount);
       else if (recording)            snprintf_P(out, 17, PSTR("REC PTS:%d/%d"), eventCount, MAX_EVENTS);
       else if (playing && paused)    snprintf_P(out, 17, PSTR("PAUSE PTS:%d/%d"), eventCount, MAX_EVENTS);
       else if (playing)              snprintf_P(out, 17, PSTR("PLAY PTS:%d/%d"), eventCount, MAX_EVENTS);
