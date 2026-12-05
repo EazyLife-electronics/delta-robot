@@ -278,12 +278,6 @@ void updateJog() {
   unsigned long now=millis(); if(now-lastJogMs<MOTION_TICK_MS) return;
   float dt=(now-lastJogMs)/1000.0f; if(dt>0.05f) dt=0.05f; lastJogMs=now;
   if(!manualAllowed()) { jogHardStop(); return; }
-  // Decelerate through the normal position-integration path. Do not start
-  // the queued goto until the final jog displacement has been commanded.
-  if(gotoPending) {
-    for(byte i=0;i<3;i++) jogSlew(i,0.0f,dt);
-    if(jogAtRest()) { startPendingGoto(); return; }
-  }
   if(!homed) {
     if(jogDir[0]!=0 || jogDir[1]!=0 || jogDir[2]!=0) startGoto(HOME_X,HOME_Y,HOME_Z);
     return;
@@ -292,10 +286,11 @@ void updateJog() {
   if(starting && recording) { finalizeWristAction(); finalizeGripperAction(); }
   float speed=jogSpeedMMs();
   for(byte i=0;i<3;i++) {
+    if(gotoPending) { jogSlew(i,0.0f,dt); continue; }
     if(jogBlocked[i]) { int8_t d=(jogDir[i]>0)?1:((jogDir[i]<0)?-1:0); if(d==0 || d!=jogBlockedDirection[i]) { jogBlocked[i]=false; jogBlockedDirection[i]=0; } }
     jogSlew(i,jogBlocked[i]?0.0f:jogDir[i]*speed,dt);
   }
-  if(jogAtRest()) return;
+  if(jogAtRest()) { if(gotoPending) startPendingGoto(); return; }
   byte n=0; char axis='?'; if(jogDir[0]!=0){n++;axis='X';} if(jogDir[1]!=0){n++;axis='Y';} if(jogDir[2]!=0){n++;axis='Z';} if(n>1) axis='M';
   if(n>0) { if(recording && manualPositionChanged && pendingAxis!='?' && axis!=pendingAxis) finalizeMovementSegment(); pendingAxis=axis; }
   float ox=targetX,oy=targetY,oz=targetZ; float cand[3]={ox+jogVel[0]*dt,oy+jogVel[1]*dt,oz+jogVel[2]*dt};
