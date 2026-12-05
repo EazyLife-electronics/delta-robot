@@ -237,7 +237,7 @@ bool jogAtRest() {
   return jogVel[0] == 0.0f && jogVel[1] == 0.0f && jogVel[2] == 0.0f;
 }
 
-bool validGotoPath(float x0,float y0,float z0,float x1,float y1,float z1) {
+bool validLinearPath(float x0,float y0,float z0,float x1,float y1,float z1) {
   // Preflight intermediate Cartesian poses so a goto cannot knowingly start
   // along a straight segment that leaves the reachable workspace/IK envelope.
   for(byte i=1;i<=8;i++) {
@@ -251,7 +251,7 @@ bool startGoto(float x,float y,float z) {
   if(playing || paused || gotoActive || !jogAtRest()) return false;
   if(!validXYZ(x,y,z)) { lcdMessage(F("POSE INVALID"),F("Check config.h")); return false; }
   float startX=homed?targetX:PARK_X, startY=homed?targetY:PARK_Y, startZ=homed?targetZ:PARK_Z;
-  if(!validGotoPath(startX,startY,startZ,x,y,z)) { lcdMessage(F("GOTO PATH BAD"),F("Check HOME/PARK")); return false; }
+  if(!validLinearPath(startX,startY,startZ,x,y,z)) { lcdMessage(F("GOTO PATH BAD"),F("Check HOME/PARK")); return false; }
   if(recording) { finalizeMovementSegment(); finalizeWristAction(); finalizeGripperAction(); recording=false; }
   jogHardStop();
   if(!homed) {
@@ -438,6 +438,21 @@ void stopPlayback() {
   playbackStartGripperPending = false;
 }
 
+bool playbackPathPreflight() {
+  float sx=targetX, sy=targetY, sz=targetZ;
+  for(byte i=0;i<eventCount;i++) {
+    float ex=events[i].x10/10.0f, ey=events[i].y10/10.0f, ez=events[i].z10/10.0f;
+    if(!validXYZ(ex,ey,ez) || !validLinearPath(sx,sy,sz,ex,ey,ez)) return false;
+    sx=ex; sy=ey; sz=ez;
+  }
+  // Repeat mode also traverses the closing leg from the last event back to the first.
+  if(repeatMode && eventCount>1) {
+    float fx=events[0].x10/10.0f, fy=events[0].y10/10.0f, fz=events[0].z10/10.0f;
+    if(!validLinearPath(sx,sy,sz,fx,fy,fz)) return false;
+  }
+  return true;
+}
+
 void beginPlayback() {
   if(gotoPending) {
     jogDir[0]=jogDir[1]=jogDir[2]=0.0f;
@@ -457,6 +472,10 @@ void beginPlayback() {
   }
   if (!eventCount) {
     lcdMessage(F("NO RECORDING"), F("Record first"));
+    return;
+  }
+  if(!playbackPathPreflight()) {
+    lcdMessage(F("PATH INVALID"),F("Playback refused"));
     return;
   }
   playing = true;
@@ -694,8 +713,11 @@ void handleKeypad() {
 
     if (k == 'P') {
       if (fnHeld) {
-        repeatMode = !repeatMode;
-        lcdMessage(repeatMode ? F("REPEAT ON") : F("REPEAT OFF"), F("Playback setting"));
+        if(playing) { lcdMessage(F("STOP PLAYBACK"),F("Then change repeat")); }
+        else {
+          repeatMode = !repeatMode;
+          lcdMessage(repeatMode ? F("REPEAT ON") : F("REPEAT OFF"), F("Playback setting"));
+        }
       } else {
         togglePause();
       }
