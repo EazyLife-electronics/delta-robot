@@ -101,6 +101,11 @@ bool fnHeld = false;
 
 enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
 MotionMode motionMode = MODE_IDLE;
+const byte RAMP_NONE=0, RAMP_PAUSE=1, RAMP_RESUME=2, RAMP_STOP=3;
+byte playbackRampMode=RAMP_NONE;
+float playbackRampStartRate=1.0f;
+unsigned long playbackRampStartMs=0;
+float playbackClockRemainderMs=0.0f;
 bool supervisorFaultLatched = false;
 int8_t supervisorFaultAxis = -1;
 
@@ -191,6 +196,7 @@ void updateSafetySupervisor() {
   motionMode = MODE_IDLE;
   playbackStartWristPending = false;
   playbackStartGripperPending = false;
+  playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
   jogHardStop();
   digitalWrite(FN_LED_PIN, HIGH);
 
@@ -312,6 +318,7 @@ void stopPlayback() {
   playing = false;
   paused = false;
   motionMode = MODE_IDLE;
+  playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
   playbackStartWristPending = false;
   playbackStartGripperPending = false;
 }
@@ -358,6 +365,7 @@ void beginPlayback() {
     lcdMessage(F("PATH INVALID"),F("Playback refused"));
     return;
   }
+  playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
   playing = true;
   paused = false;
   playbackIndex = 0;
@@ -367,19 +375,43 @@ void beginPlayback() {
   lcdMessage(F("PLAYBACK START"), F("Sequence running"));
 }
 
+float smoothStep7(float u) {
+  if(u<=0.0f) return 0.0f; if(u>=1.0f) return 1.0f;
+  float u2=u*u, u4=u2*u2;
+  return u4*(35.0f+u*(-84.0f+u*(70.0f-20.0f*u)));
+}
+float playbackClockRate(unsigned long now) {
+  if(playbackRampMode==RAMP_NONE) return paused?0.0f:1.0f;
+  float u=(float)(now-playbackRampStartMs)/(float)PLAYBACK_RAMP_MS;
+  float blend=smoothStep7(u), endRate=(playbackRampMode==RAMP_RESUME)?1.0f:0.0f;
+  return playbackRampStartRate+(endRate-playbackRampStartRate)*blend;
+}
+void startPlaybackRamp(byte mode,float currentRate,unsigned long now) {
+  playbackRampMode=mode; playbackRampStartRate=constrain(currentRate,0.0f,1.0f); playbackRampStartMs=now;
+}
+bool requestPlaybackStop() {
+  if(!playing) return false;
+  if(playbackRampMode==RAMP_STOP) return true;
+  if(paused || (motionMode!=MODE_TRAVEL && playbackRampMode==RAMP_NONE)) { stopPlayback(); return false; }
+  unsigned long now=millis(); float rate=playbackClockRate(now);
+  if(rate<=0.001f) { stopPlayback(); return false; }
+  paused=false; startPlaybackRamp(RAMP_STOP,rate,now); return true;
+}
 void togglePause() {
-  if (playing) {
-    paused = !paused;
-    lcdMessage(paused ? F("PLAYBACK PAUSED") : F("PLAYBACK RESUMED"),
-               paused ? F("Press Play") : F("Continuing"));
-  } else {
-    beginPlayback();
-  }
+  if(!playing) { beginPlayback(); return; }
+  if(playbackRampMode==RAMP_STOP) return;
+  unsigned long now=millis();
+  bool targetPaused=(playbackRampMode==RAMP_PAUSE)||(playbackRampMode==RAMP_NONE && paused);
+  bool requestPause=!targetPaused;
+  float rate=playbackClockRate(now); paused=false;
+  startPlaybackRamp(requestPause?RAMP_PAUSE:RAMP_RESUME,rate,now);
+  lcdMessage(requestPause?F("PAUSING..."):F("RESUMING..."),F("Smooth motion ramp"));
 }
 
 void beginEvent(byte idx) {
   if (idx >= eventCount) {
-    playing = false;
+    playing = false; paused=false;
+    playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
     motionMode = MODE_IDLE;
     return;
   }
@@ -417,7 +449,8 @@ void nextEvent() {
       playbackStartWristPending = true;
       playbackStartGripperPending = true;
     } else {
-      playing = false;
+      playing = false; paused=false;
+      playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
       motionMode = MODE_IDLE;
       lcdMessage(F("PLAYBACK DONE"), F("Sequence ended"));
       return;
@@ -429,15 +462,21 @@ void nextEvent() {
 void updatePlayback() {
   static unsigned long lastCallMs = 0;
   unsigned long now = millis();
-  unsigned long dt = now - lastCallMs;
-  lastCallMs = now;
-
-  if (!playing) return;
-  if (paused) {                     // freeze the clocks so the move resumes where it stopped
-    mv.t0 += dt;
-    modeStartMs += dt;
-    return;
+  unsigned long dt = now-lastCallMs; lastCallMs=now;
+  if(!playing) return;
+  float rate=playbackClockRate(now);
+  float scaledFloat=(float)dt*rate+playbackClockRemainderMs;
+  unsigned long scaledDt=(unsigned long)scaledFloat;
+  playbackClockRemainderMs=scaledFloat-(float)scaledDt;
+  unsigned long frozenDt=dt-scaledDt;
+  mv.t0+=frozenDt; modeStartMs+=frozenDt;
+  if(playbackRampMode!=RAMP_NONE && now-playbackRampStartMs>=PLAYBACK_RAMP_MS) {
+    byte completed=playbackRampMode; playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
+    if(completed==RAMP_PAUSE) { paused=true; lcdMessage(F("PLAYBACK PAUSED"),F("Press Play")); }
+    else if(completed==RAMP_RESUME) { paused=false; lcdMessage(F("PLAYBACK RESUMED"),F("Continuing")); }
+    else if(completed==RAMP_STOP) { stopPlayback(); lcdMessage(F("STOPPED"),F("Ready")); return; }
   }
+  if(paused) return;
 
   if (motionMode == MODE_IDLE) {
     beginEvent(playbackIndex);
@@ -645,9 +684,11 @@ void handleKeypad() {
         finalizeMovementSegment();
         finalizeWristAction();
         finalizeGripperAction();
-        stopPlayback();
+        bool stoppingPlaybackSmoothly=requestPlaybackStop();
+        if(!stoppingPlaybackSmoothly) stopPlayback();
         recording = false;
-        lcdMessage(F("STOPPED"), F("Ready"));
+        lcdMessage(stoppingPlaybackSmoothly?F("STOPPING..."):F("STOPPED"),
+                   stoppingPlaybackSmoothly?F("Decelerating"):F("Ready"));
       }
     }
   }
