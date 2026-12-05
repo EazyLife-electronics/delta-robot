@@ -18,8 +18,10 @@
 #include "config.h"
 
 const byte FEEDBACK_AXIS_COUNT = 3;
-const byte FEEDBACK_A_PIN[3] = { A0, A2, A4 }; // potentiometer wiper
-const byte FEEDBACK_REF_PIN[3] = { A1, A3, A5 }; // potentiometer reference
+// A6/A7 are analog-input-only on the classic ATmega328P Nano; that is
+// exactly what these feedback channels need. A4/A5 remain free for I2C.
+const byte FEEDBACK_A_PIN[3] = { A0, A2, A6 }; // potentiometer wiper
+const byte FEEDBACK_REF_PIN[3] = { A1, A3, A7 }; // potentiometer reference
 
 // Tune only after collecting real sensor measurements.
 const unsigned long FEEDBACK_SAMPLE_MS = 10;   // 100 Hz
