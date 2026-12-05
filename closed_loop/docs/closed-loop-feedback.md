@@ -35,7 +35,7 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
 - Playback Pause, Resume and Stop use a configurable 1-second smooth time ramp.
   This scales the existing S-curve clock; it is a software smoothness aid, not a
   certified acceleration/jerk limit or emergency stop.
-- The closed-loop sketch uses velocity-mode manual jogging with acceleration/jerk-limited velocity tracking; jog speed is scaled by the existing step-level control. This removes the old 120 ms step-replan pattern.
+- The closed-loop sketch uses velocity-mode manual jogging with acceleration/jerk-limited velocity tracking; jog speed is scaled by the existing step-level control. This removes the old 120 ms step-replan pattern. HOME/PARK poses are configurable, and the first jog/record/play request moves slowly from the assumed PARK pose to HOME. This is not sensor-based homing; physically park the arm before power-up.
 - Servo-demand Serial reports are compiled out by default (`DEBUG_DEMAND 0`) to avoid unnecessary UART activity during motion.
 - The monitor does not generate servo pulses and does not run a competing PID.
   The MG996R's internal controller remains responsible for positioning.
