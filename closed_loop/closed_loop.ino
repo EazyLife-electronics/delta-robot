@@ -316,6 +316,28 @@ void stopPlayback() {
   playbackStartGripperPending = false;
 }
 
+bool validLinearPath(float x0,float y0,float z0,float x1,float y1,float z1) {
+  for(byte i=1;i<=8;i++) {
+    float t=(float)i/8.0f;
+    if(!validXYZ(x0+(x1-x0)*t,y0+(y1-y0)*t,z0+(z1-z0)*t)) return false;
+  }
+  return true;
+}
+
+bool playbackPathPreflight() {
+  float sx=targetX, sy=targetY, sz=targetZ;
+  for(byte i=0;i<eventCount;i++) {
+    float ex=events[i].x10/10.0f, ey=events[i].y10/10.0f, ez=events[i].z10/10.0f;
+    if(!validXYZ(ex,ey,ez) || !validLinearPath(sx,sy,sz,ex,ey,ez)) return false;
+    sx=ex; sy=ey; sz=ez;
+  }
+  if(repeatMode && eventCount>1) {
+    float fx=events[0].x10/10.0f, fy=events[0].y10/10.0f, fz=events[0].z10/10.0f;
+    if(!validLinearPath(sx,sy,sz,fx,fy,fz)) return false;
+  }
+  return true;
+}
+
 void beginPlayback() {
   if (supervisorFaultLatched) {
     lcdMessage(F("SERVO FAULT"), F("Power cycle reset"));
@@ -330,6 +352,10 @@ void beginPlayback() {
   }
   if (!eventCount) {
     lcdMessage(F("NO RECORDING"), F("Record first"));
+    return;
+  }
+  if(!playbackPathPreflight()) {
+    lcdMessage(F("PATH INVALID"),F("Playback refused"));
     return;
   }
   playing = true;
@@ -572,8 +598,11 @@ void handleKeypad() {
 
     if (k == 'P') {
       if (fnHeld) {
-        repeatMode = !repeatMode;
-        lcdMessage(repeatMode ? F("REPEAT ON") : F("REPEAT OFF"), F("Playback setting"));
+        if(playing) lcdMessage(F("STOP PLAYBACK"),F("Then change repeat"));
+        else {
+          repeatMode = !repeatMode;
+          lcdMessage(repeatMode ? F("REPEAT ON") : F("REPEAT OFF"), F("Playback setting"));
+        }
       } else {
         togglePause();
       }
