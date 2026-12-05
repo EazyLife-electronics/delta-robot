@@ -31,3 +31,5 @@ jobs:
         run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_feedback
       - name: Compile servo pulse calibration utility
         run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_servos
+      - name: Compile Nano IK timing benchmark
+        run: arduino-cli compile --fqbn arduino:avr:nano tools/ik_benchmark
