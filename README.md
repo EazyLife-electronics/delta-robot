@@ -45,6 +45,9 @@ physically return it to PARK before the next power-up:
 - Playback checks each recorded straight segment at eight intermediate poses before
   starting. Repeat mode also checks the return leg to the first pose. If any sampled pose
   is outside the reachable workspace, playback is refused.
+- Playback Pause and Stop use a configurable 1-second smooth time ramp instead of
+  freezing the commanded path immediately. This is a software deceleration aid, not an
+  emergency stop; keep the servo supply accessible for emergency power removal.
 
 ## Joint-space demand monitoring
 
