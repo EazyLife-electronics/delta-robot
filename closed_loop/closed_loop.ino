@@ -375,6 +375,7 @@ void beginPlayback() {
   lcdMessage(F("PLAYBACK START"), F("Sequence running"));
 }
 
+// Seventh-order smootherstep has zero first three derivatives at both endpoints.
 float smoothStep7(float u) {
   if(u<=0.0f) return 0.0f; if(u>=1.0f) return 1.0f;
   float u2=u*u, u4=u2*u2;
