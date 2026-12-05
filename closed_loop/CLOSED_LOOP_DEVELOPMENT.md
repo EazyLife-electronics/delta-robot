@@ -16,14 +16,15 @@ sketch adds a monitor-only feedback supervisor while preserving the open-loop ba
 |---|---:|---:|---:|
 | A | D3 | A0 | A1 |
 | B | D5 | A2 | A3 |
-| C | D6 | A4 | A5 |
+| C | D6 | A6 | A7 |
 
 Use only high-impedance taps. Do not disconnect or bypass the servo's internal
 potentiometer. Nano ground and servo supply ground must be common. Never allow
 an analog input to exceed the Nano's 0–5 V range.
 
-A4/A5 are the I2C pins on the classic Nano. Keep the LCD disabled while they
-are used for axis C feedback.
+A6/A7 are analog-input-only pins on the classic ATmega328P Nano and are suitable
+for analog feedback reads. A4/A5 remain available for the I2C LCD; LCD support
+is disabled by default until physically connected and tested.
 
 ## Calibration procedure
 
