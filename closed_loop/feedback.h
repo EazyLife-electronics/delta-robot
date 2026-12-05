@@ -26,6 +26,7 @@ const byte FEEDBACK_FILTER_SHIFT = 2;           // 1/4 new + 3/4 previous
 const float FEEDBACK_WARNING_DEG = 8.0f;
 const float FEEDBACK_FAULT_DEG = 15.0f;
 const unsigned long FEEDBACK_TARGET_SETTLE_MS = 400;
+const float FEEDBACK_TARGET_CHANGE_DEG = 0.01f; // reset settling clock for slow per-tick setpoint changes
 const unsigned long FEEDBACK_FAULT_CONFIRM_MS = 500;
 const unsigned long FEEDBACK_STARTUP_GRACE_MS = 700;
 const unsigned long FEEDBACK_REPORT_MS = 1000;
@@ -169,7 +170,7 @@ bool feedbackConfigureAxis3Point(byte axis,
 void feedbackSetTarget(byte axis, float targetAngle) {
   if (axis >= FEEDBACK_AXIS_COUNT) return;
   FeedbackAxis &fb = feedbackAxis[axis];
-  if (!fb.hasTarget || fabsf(fb.targetAngle - targetAngle) >= 0.5f) {
+  if (!fb.hasTarget || fabsf(fb.targetAngle - targetAngle) >= FEEDBACK_TARGET_CHANGE_DEG) {
     fb.targetChangedMs = millis();
     fb.errorSinceMs = 0;
   }
