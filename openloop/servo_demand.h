@@ -3,6 +3,14 @@
 // These are command-demand estimates from IK setpoints, not measured shaft motion.
 #include <Arduino.h>
 #include <math.h>
+#include "config.h"
+
+#if !DEBUG_DEMAND
+// Monitoring compiled out: no Serial, no RAM, no per-move cost.
+inline void servoDemandReset() {}
+inline void servoDemandUpdate(float, float, float, unsigned long) {}
+inline void servoDemandReport() {}
+#else
 
 struct ServoDemandAxis {
   float previousAngle;
@@ -82,3 +90,4 @@ void servoDemandReport() {
   }
   Serial.println(F("--"));
 }
+#endif  // DEBUG_DEMAND
