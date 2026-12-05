@@ -256,10 +256,10 @@ playback sampling must continue to use the existing millis() scheduler.
    adapter are now separated; CI and regression checks are pending.
 2. [Implemented as an isolated helper; integration pending] Add a composite
    path sampler for line + quadratic portions, with arc-length mapping. The
-   new `path_sampler.h` in both firmware folders supports caller-owned ordered
-   line/quadratic segments, join-continuity checks, and a fixed 16-chord
-   quadratic arc-length approximation. It allocates no heap memory and is not
-   connected to playback. The 16-chord approximation is bounded but not an
+   experimental `path_sampler.h` copies under `experimental/curved_path/`
+   support caller-owned ordered line/quadratic segments, join-continuity checks,
+   and a fixed 16-chord quadratic arc-length approximation. They allocate no
+   heap memory and are not connected to playback. The 16-chord approximation is bounded but not an
    exact arc-length solution; its accuracy and runtime cost need offline and
    hardware-oriented validation before playback use.
 3. Add a bounded preflight validator for workspace/IK reachability and
