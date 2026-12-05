@@ -80,7 +80,7 @@ This first optimization removes redundant stops on straight runs. The disconnect
 - Arduino Nano (ATmega328P)
 - Delta axes A/B/C: D3, D5, D6
 - Gripper: D9; wrist: D10
-- LCD is disabled by default. In closed-loop mode, A4/A5 are used by axis C feedback, so leave the I2C LCD disconnected.
+- Closed-loop feedback uses A0/A1 (axis A), A2/A3 (axis B), and A6/A7 (axis C). On the classic ATmega328P Nano, A6/A7 are analog-input-only, which is suitable for `analogRead()` feedback. A4/A5 remain free for I2C LCD use; LCD support remains disabled by default until physically connected and tested.
 - Use an external servo supply with common ground. Never power MG996R servos from the Nano 5V pin.
 
 See `closed_loop/docs/closed-loop-feedback.md` for wiring, calibration and supervisor behaviour.

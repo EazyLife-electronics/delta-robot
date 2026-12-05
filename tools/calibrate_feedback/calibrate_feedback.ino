@@ -9,7 +9,7 @@
   Wiring:
     Axis A: wiper A0, reference A1
     Axis B: wiper A2, reference A3
-    Axis C: wiper A4, reference A5
+    Axis C: wiper A6, reference A7
 
   Serial Monitor: 115200 baud, newline enabled.
 
@@ -32,8 +32,8 @@
 #include <stdio.h>
 
 const byte AXIS_COUNT = 3;
-const byte WIPER_PIN[3] = {A0, A2, A4};
-const byte REFERENCE_PIN[3] = {A1, A3, A5};
+const byte WIPER_PIN[3] = {A0, A2, A6};
+const byte REFERENCE_PIN[3] = {A1, A3, A7};
 const char AXIS_NAME[3] = {'A', 'B', 'C'};
 
 const byte CAPTURE_MIN = 0;
@@ -290,7 +290,7 @@ void setup() {
   Serial.println(F("Move/command the selected servo to a known angle using a separate safe controller."));
   Serial.println(F("Then enter: A MIN 10, A MID 90, A MAX 170 (use your actual safe angles)."));
   Serial.println(F("Capture each point only after the servo has stopped moving."));
-  Serial.println(F("Commands: SHOW, CLEAR. LCD must remain disconnected from A4/A5."));
+  Serial.println(F("Commands: SHOW, CLEAR. A4/A5 remain available for I2C LCD."));
   Serial.println();
 }
 

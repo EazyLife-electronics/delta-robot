@@ -52,7 +52,7 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
 |---|---:|---:|---:|
 | A | D3 | A0 | A1 |
 | B | D5 | A2 | A3 |
-| C | D6 | A4 | A5 |
+| C | D6 | A6 | A7 |
 
 The Nano and servo supply must share ground. Never connect a signal above the
 Nano's 5 V supply rail. Do not disconnect or modify the servo's internal
@@ -60,8 +60,12 @@ potentiometer circuit. Use a genuinely high-impedance buffer/tap so the
 feedback connection does not load the servo's internal position-sensing
 circuit.
 
-A4/A5 are also the Nano's I2C pins. Keep `ENABLE_LCD 0` while Axis C feedback
-uses A4/A5. Do not connect the LCD and Axis C feedback to those pins together.
+On the classic Arduino Nano (ATmega328P), A6 and A7 are analog-input-only
+pins. That is suitable for these feedback channels because they are read only
+with `analogRead()`; do not use them as digital inputs or outputs. A4/A5 remain
+free for I2C (SDA/SCL), so an LCD can be connected without sharing pins with
+Axis C feedback. `ENABLE_LCD` remains 0 by default; set it to 1 when the LCD is
+physically connected and ready for testing.
 
 ## Calibration procedure
 
@@ -206,7 +210,7 @@ A successful compile is not proof of safe or accurate movement. Before increasin
 3. Measure the actual Delta geometry (base/platform radii and upper/lower arm lengths) and replace provisional geometry constants only with measured values.
 4. Capture MIN/MID/MAX feedback points independently for axes A, B and C. Enable an axis only after its wiring, monotonicity and angle mapping have been checked.
 5. Confirm the arm is physically at the configured PARK pose before powering the servos. HOME/PARK is assumed-position homing, not a Cartesian position measurement.
-6. Start at speed level 0 with `DEBUG_DEMAND 0`, `DEBUG_FEEDBACK 0`, and the LCD disconnected while A4/A5 carry axis C feedback. Observe for unexpected motion, vibration, pulse jitter and tracking warnings.
+6. Start at speed level 0 with `DEBUG_DEMAND 0`, `DEBUG_FEEDBACK 0`, and the feedback channels on A6/A7 while A4/A5 remain available for I2C. Keep the LCD disabled until it is physically connected and tested. Observe for unexpected motion, vibration, pulse jitter and tracking warnings.
 7. Run a repeatability test: command the same 10 reachable points for 20 cycles and record the measured final position at each point. Compare repeatability separately from absolute geometric accuracy.
 8. Increase speed and acceleration gradually only after low-speed results are stable. Enable Serial diagnostics only for controlled trace collection, then turn them off for normal motion.
 
