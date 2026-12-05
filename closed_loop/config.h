@@ -1,6 +1,6 @@
 #pragma once
 // =====================================================================
-//  EAZY LIFE Delta Robot - CLOSED-LOOP SUPERVISOR v1  (all tunable numbers live here)
+//  EAZY LIFE Delta Robot - CLOSED-LOOP SUPERVISOR  (all tunable numbers live here)
 // =====================================================================
 #include <Arduino.h>
 
