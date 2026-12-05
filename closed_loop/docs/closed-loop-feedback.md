@@ -27,6 +27,9 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
   warning/fault classification is deferred until the target has settled.
 - If all three axes are not calibrated and have valid targets, the existing
   open-loop waypoint timing is retained.
+- Before playback starts, every recorded straight segment is checked at eight
+  intermediate Cartesian poses. Repeat mode also checks the closing leg; an
+  unreachable sampled path is refused before motion begins.
 - The closed-loop sketch uses velocity-mode manual jogging with acceleration/jerk-limited velocity tracking; jog speed is scaled by the existing step-level control. This removes the old 120 ms step-replan pattern.
 - Servo-demand Serial reports are compiled out by default (`DEBUG_DEMAND 0`) to avoid unnecessary UART activity during motion.
 - The monitor does not generate servo pulses and does not run a competing PID.
