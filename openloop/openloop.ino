@@ -98,8 +98,8 @@ char pendingAxis = '?';
 bool fnHeld = false;
 
 enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
-enum PlaybackRampMode : byte { RAMP_NONE, RAMP_PAUSE, RAMP_RESUME, RAMP_STOP };
-PlaybackRampMode playbackRampMode = RAMP_NONE;
+const byte RAMP_NONE=0, RAMP_PAUSE=1, RAMP_RESUME=2, RAMP_STOP=3;
+byte playbackRampMode = RAMP_NONE;
 float playbackRampStartRate = 1.0f;
 unsigned long playbackRampStartMs = 0;
 float playbackClockRemainderMs = 0.0f;
@@ -455,7 +455,7 @@ float playbackClockRate(unsigned long now) {
   return playbackRampStartRate+(endRate-playbackRampStartRate)*blend;
 }
 
-void startPlaybackRamp(PlaybackRampMode mode,float currentRate,unsigned long now) {
+void startPlaybackRamp(byte mode,float currentRate,unsigned long now) {
   playbackRampMode=mode;
   playbackRampStartRate=constrain(currentRate,0.0f,1.0f);
   playbackRampStartMs=now;
@@ -602,7 +602,7 @@ void updatePlayback() {
   mv.t0+=frozenDt; modeStartMs+=frozenDt;
 
   if(playbackRampMode!=RAMP_NONE && now-playbackRampStartMs>=PLAYBACK_RAMP_MS) {
-    PlaybackRampMode completed=playbackRampMode;
+    byte completed=playbackRampMode;
     playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
     if(completed==RAMP_PAUSE) { paused=true; lcdMessage(F("PLAYBACK PAUSED"),F("Press Play")); }
     else if(completed==RAMP_RESUME) { paused=false; lcdMessage(F("PLAYBACK RESUMED"),F("Continuing")); }
