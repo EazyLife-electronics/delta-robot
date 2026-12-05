@@ -56,6 +56,14 @@ const float PLAY_SPEED_MAX_MMS = 80.0f;       // cruise speed at step level 14
 const float PLAY_ACCEL_MMS2    = 150.0f;      // maximum Cartesian acceleration (mm/s^2)
 const float PLAY_JERK_MMS3     = 1200.0f;     // maximum Cartesian jerk (mm/s^3); provisional starting limit
 
+// -------------------- Home / park (open loop cannot read the real arm position) --------------------
+const float HOME_X = 0, HOME_Y = 0, HOME_Z = -150;
+const float PARK_X = 0, PARK_Y = 0, PARK_Z = -150;
+const float GOTO_SPEED_MMS  = 25.0f;          // provisional; validate unloaded at low speed first
+const float GOTO_ACCEL_MMS2 = 80.0f;
+const float GOTO_JERK_MMS3  = 400.0f;
+const unsigned long CHORD_HOLD_MS = 1000;
+
 // -------------------- Manual jog (velocity mode) --------------------
 const float JOG_SPEED_MIN_MMS = 3.0f;         // jog speed at step level 0
 const float JOG_SPEED_MAX_MMS = 40.0f;        // jog speed at step level 14
