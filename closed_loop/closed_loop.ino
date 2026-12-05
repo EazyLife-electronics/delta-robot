@@ -278,10 +278,11 @@ void updateJog() {
   unsigned long now=millis(); if(now-lastJogMs<MOTION_TICK_MS) return;
   float dt=(now-lastJogMs)/1000.0f; if(dt>0.05f) dt=0.05f; lastJogMs=now;
   if(!manualAllowed()) { jogHardStop(); return; }
+  // Decelerate through the normal position-integration path. Do not start
+  // the queued goto until the final jog displacement has been commanded.
   if(gotoPending) {
     for(byte i=0;i<3;i++) jogSlew(i,0.0f,dt);
-    if(jogAtRest()) startPendingGoto();
-    return;
+    if(jogAtRest()) { startPendingGoto(); return; }
   }
   if(!homed) {
     if(jogDir[0]!=0 || jogDir[1]!=0 || jogDir[2]!=0) startGoto(HOME_X,HOME_Y,HOME_Z);
