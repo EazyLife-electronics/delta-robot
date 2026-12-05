@@ -62,6 +62,7 @@ const float JOG_SPEED_MAX_MMS = 40.0f;
 const float JOG_ACCEL_MMS2 = 120.0f;
 const float JOG_JERK_MMS3 = 800.0f;
 #define DEBUG_DEMAND 0
+#define DEBUG_FEEDBACK 0  // periodic feedback Serial snapshots off by default to protect servo pulse timing
 
 // -------------------- UI timing / limits --------------------
 const unsigned long DEBOUNCE_MS             = 35;
