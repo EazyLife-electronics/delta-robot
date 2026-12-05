@@ -37,7 +37,8 @@ physically return it to PARK before the next power-up:
   S-curve move from PARK to HOME (jog is blocked until it finishes; the FN LED is on).
   If PARK equals HOME (the default) this step is instant.
 - Hold **Z + z** together for 1 s to go to HOME at any time. Hold **X + x** for 1 s to
-  go to PARK before cutting power. **Stop** aborts either move.
+  go to PARK before cutting power. **Stop** aborts either move. Goto paths are checked
+  at eight intermediate poses before motion begins.
 - FN+Record and Play also home first if the arm has not been homed yet. Play starts
   automatically after homing; for jogging, release the key after homing and press it
   again. FN+Record requires a second press after homing completes.
