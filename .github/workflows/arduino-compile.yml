@@ -26,6 +26,6 @@ jobs:
       - name: Compile closed-loop firmware
         run: arduino-cli compile --fqbn arduino:avr:nano closed_loop
       - name: Compile feedback calibration utility
-        run: arduino-cli compile --fqbn arduino:avr:nano closed_loop/tools/calibrate_feedback
+        run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_feedback
       - name: Compile servo pulse calibration utility
-        run: arduino-cli compile --fqbn arduino:avr:nano closed_loop/tools/calibrate_servos
+        run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_servos
