@@ -98,6 +98,11 @@ char pendingAxis = '?';
 bool fnHeld = false;
 
 enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
+enum PlaybackRampMode : byte { RAMP_NONE, RAMP_PAUSE, RAMP_RESUME, RAMP_STOP };
+PlaybackRampMode playbackRampMode = RAMP_NONE;
+float playbackRampStartRate = 1.0f;
+unsigned long playbackRampStartMs = 0;
+float playbackClockRemainderMs = 0.0f;
 bool homed=false, gotoActive=false, gotoPending=false;
 bool playAfterHoming=false, playNeedsHomeAfterGoto=false, gotoTargetIsHome=false;
 float pendingGotoX=0, pendingGotoY=0, pendingGotoZ=0;
@@ -431,11 +436,38 @@ void adjustGripper(int delta) {
 
 // -------------------- Playback --------------------
 void stopPlayback() {
-  playing = false;
-  paused = false;
-  motionMode = MODE_IDLE;
-  playbackStartWristPending = false;
-  playbackStartGripperPending = false;
+  playing = false; paused = false; motionMode = MODE_IDLE;
+  playbackRampMode = RAMP_NONE; playbackClockRemainderMs = 0.0f;
+  playbackStartWristPending = false; playbackStartGripperPending = false;
+}
+
+float smoothStep7(float u) {
+  if(u<=0.0f) return 0.0f; if(u>=1.0f) return 1.0f;
+  float u2=u*u, u4=u2*u2;
+  return u4*(35.0f + u*(-84.0f + u*(70.0f - 20.0f*u)));
+}
+
+float playbackClockRate(unsigned long now) {
+  if(playbackRampMode==RAMP_NONE) return paused?0.0f:1.0f;
+  float u=(float)(now-playbackRampStartMs)/(float)PLAYBACK_RAMP_MS;
+  float blend=smoothStep7(u);
+  float endRate=(playbackRampMode==RAMP_RESUME)?1.0f:0.0f;
+  return playbackRampStartRate+(endRate-playbackRampStartRate)*blend;
+}
+
+void startPlaybackRamp(PlaybackRampMode mode,float currentRate,unsigned long now) {
+  playbackRampMode=mode;
+  playbackRampStartRate=constrain(currentRate,0.0f,1.0f);
+  playbackRampStartMs=now;
+}
+
+bool requestPlaybackStop() {
+  if(!playing) return false;
+  if(playbackRampMode==RAMP_STOP) return true;
+  if(paused || (motionMode!=MODE_TRAVEL && playbackRampMode==RAMP_NONE)) { stopPlayback(); return false; }
+  unsigned long now=millis(); float rate=playbackClockRate(now);
+  if(rate<=0.001f) { stopPlayback(); return false; }
+  paused=false; startPlaybackRamp(RAMP_STOP,rate,now); return true;
 }
 
 bool playbackPathPreflight() {
@@ -488,13 +520,15 @@ void beginPlayback() {
 }
 
 void togglePause() {
-  if (playing) {
-    paused = !paused;
-    lcdMessage(paused ? F("PLAYBACK PAUSED") : F("PLAYBACK RESUMED"),
-               paused ? F("Press Play") : F("Continuing"));
-  } else {
-    beginPlayback();
-  }
+  if(!playing) { beginPlayback(); return; }
+  if(playbackRampMode==RAMP_STOP) return;
+  unsigned long now=millis();
+  bool targetPaused=(playbackRampMode==RAMP_PAUSE) || (playbackRampMode==RAMP_NONE && paused);
+  bool requestPause=!targetPaused;
+  float rate=playbackClockRate(now);
+  paused=false;
+  startPlaybackRamp(requestPause?RAMP_PAUSE:RAMP_RESUME,rate,now);
+  lcdMessage(requestPause?F("PAUSING..."):F("RESUMING..."),F("Smooth motion ramp"));
 }
 
 void beginEvent(byte idx) {
@@ -551,13 +585,24 @@ void updatePlayback() {
   unsigned long now = millis();
   unsigned long dt = now - lastCallMs;
   lastCallMs = now;
-
   if (!playing) return;
-  if (paused) {                     // freeze the clocks so the move resumes where it stopped
-    mv.t0 += dt;
-    modeStartMs += dt;
-    return;
+
+  // Time-scale the existing S-curve with a seventh-order smooth ramp.
+  float rate=playbackClockRate(now);
+  float scaledFloat=(float)dt*rate+playbackClockRemainderMs;
+  unsigned long scaledDt=(unsigned long)scaledFloat;
+  playbackClockRemainderMs=scaledFloat-(float)scaledDt;
+  unsigned long frozenDt=dt-scaledDt;
+  mv.t0+=frozenDt; modeStartMs+=frozenDt;
+
+  if(playbackRampMode!=RAMP_NONE && now-playbackRampStartMs>=PLAYBACK_RAMP_MS) {
+    PlaybackRampMode completed=playbackRampMode;
+    playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
+    if(completed==RAMP_PAUSE) { paused=true; lcdMessage(F("PLAYBACK PAUSED"),F("Press Play")); }
+    else if(completed==RAMP_RESUME) { paused=false; lcdMessage(F("PLAYBACK RESUMED"),F("Continuing")); }
+    else if(completed==RAMP_STOP) { stopPlayback(); lcdMessage(F("STOPPED"),F("Ready")); return; }
   }
+  if(paused) return;
 
   if (motionMode == MODE_IDLE) {
     beginEvent(playbackIndex);
@@ -754,9 +799,10 @@ void handleKeypad() {
         finalizeMovementSegment();
         finalizeWristAction();
         finalizeGripperAction();
-        stopPlayback();
+        bool stoppingPlaybackSmoothly=requestPlaybackStop();
         recording = false;
-        lcdMessage(F("STOPPED"), F("Ready"));
+        lcdMessage(stoppingPlaybackSmoothly?F("STOPPING..."):F("STOPPED"),
+                   stoppingPlaybackSmoothly?F("Decelerating"):F("Ready"));
       }
     }
   }
