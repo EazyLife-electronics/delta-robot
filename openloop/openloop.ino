@@ -510,6 +510,8 @@ void beginPlayback() {
     lcdMessage(F("PATH INVALID"),F("Playback refused"));
     return;
   }
+  playbackRampMode=RAMP_NONE;
+  playbackClockRemainderMs=0.0f;
   playing = true;
   paused = false;
   playbackIndex = 0;
@@ -533,7 +535,8 @@ void togglePause() {
 
 void beginEvent(byte idx) {
   if (idx >= eventCount) {
-    playing = false;
+    playing = false; paused = false;
+    playbackRampMode=RAMP_NONE; playbackClockRemainderMs=0.0f;
     motionMode = MODE_IDLE;
     return;
   }
@@ -572,6 +575,9 @@ void nextEvent() {
       playbackStartGripperPending = true;
     } else {
       playing = false;
+      paused = false;
+      playbackRampMode=RAMP_NONE;
+      playbackClockRemainderMs=0.0f;
       motionMode = MODE_IDLE;
       lcdMessage(F("PLAYBACK DONE"), F("Sequence ended"));
       return;
