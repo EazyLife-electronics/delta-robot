@@ -1,5 +1,7 @@
 name: Arduino compile
 
+# Experimental curved-path prototypes are intentionally excluded until validated and integrated.
+
 on:
   push:
     branches: [main, chore/reorganize-openloop-closedloop]
