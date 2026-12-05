@@ -48,6 +48,9 @@ void setup() {
   Serial.println(F("\nEazyLife Delta IK benchmark"));
   Serial.println(F("No servo attach or movement is performed."));
   Serial.println(F("Grid step: 20 mm across configured XYZ bounds."));
+  Serial.print(F("X bounds: ")); Serial.print(X_MIN); Serial.print(F(" .. ")); Serial.println(X_MAX);
+  Serial.print(F("Y bounds: ")); Serial.print(Y_MIN); Serial.print(F(" .. ")); Serial.println(Y_MAX);
+  Serial.print(F("Z bounds: ")); Serial.print(Z_MIN); Serial.print(F(" .. ")); Serial.println(Z_MAX);
 
   for (float z = Z_MIN; z <= Z_MAX; z += IK_BENCH_STEP_MM) {
     for (float x = X_MIN; x <= X_MAX; x += IK_BENCH_STEP_MM) {
