@@ -32,4 +32,4 @@ jobs:
       - name: Compile servo pulse calibration utility
         run: arduino-cli compile --fqbn arduino:avr:nano tools/calibrate_servos
       - name: Compile Nano IK timing benchmark
-        run: arduino-cli compile --fqbn arduino:avr:nano tools/ik_benchmark
+        run: arduino-cli compile --fqbn arduino:avr:nano --build-property compiler.cpp.extra_flags="-I${GITHUB_WORKSPACE}/openloop" tools/ik_benchmark
