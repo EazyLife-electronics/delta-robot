@@ -237,9 +237,21 @@ bool jogAtRest() {
   return jogVel[0] == 0.0f && jogVel[1] == 0.0f && jogVel[2] == 0.0f;
 }
 
+bool validGotoPath(float x0,float y0,float z0,float x1,float y1,float z1) {
+  // Preflight intermediate Cartesian poses so a goto cannot knowingly start
+  // along a straight segment that leaves the reachable workspace/IK envelope.
+  for(byte i=1;i<=8;i++) {
+    float t=(float)i/8.0f;
+    if(!validXYZ(x0+(x1-x0)*t,y0+(y1-y0)*t,z0+(z1-z0)*t)) return false;
+  }
+  return true;
+}
+
 bool startGoto(float x,float y,float z) {
   if(playing || paused || gotoActive || !jogAtRest()) return false;
   if(!validXYZ(x,y,z)) { lcdMessage(F("POSE INVALID"),F("Check config.h")); return false; }
+  float startX=homed?targetX:PARK_X, startY=homed?targetY:PARK_Y, startZ=homed?targetZ:PARK_Z;
+  if(!validGotoPath(startX,startY,startZ,x,y,z)) { lcdMessage(F("GOTO PATH BAD"),F("Check HOME/PARK")); return false; }
   if(recording) { finalizeMovementSegment(); finalizeWristAction(); finalizeGripperAction(); recording=false; }
   jogHardStop();
   if(!homed) {
