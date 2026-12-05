@@ -26,7 +26,9 @@ speeds throughout the Delta workspace.
 ## Home, park and the first move (open loop)
 
 Open loop cannot read where the arm really is, so the firmware leaves the servos
-unpowered by pulses until the first real command, and then moves slowly:
+unpowered by pulses until the first real command, and then moves slowly. This is an
+assumed-position procedure, not sensor-based homing: if the arm is moved while unpowered,
+physically return it to PARK before the next power-up:
 
 - `PARK_*` in `openloop/config.h` is the tip pose the arm is **assumed** to be in at
   power-up. Put the arm in that pose before switching the servo supply on. The first
