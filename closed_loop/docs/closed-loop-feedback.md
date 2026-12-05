@@ -25,6 +25,10 @@ planner, keypad interface, recording/playback logic, or servo pulse mapping.
   with the largest absolute tracking error.
 - Live tracking error is maintained during movement for diagnostics, while
   warning/fault classification is deferred until the target has settled.
+- Persistent same-direction lag is diagnostic during a moving segment; the
+  group HOLD decision is applied at waypoint arrival, not as a mid-segment halt.
+  Sensor errors and confirmed settled tracking faults still trigger the safety
+  latch. No uncalibrated lag threshold is used to interrupt a moving trajectory.
 - If all three axes are not calibrated and have valid targets, the existing
   open-loop waypoint timing is retained.
 - Before playback starts, every recorded straight segment is checked at eight
@@ -191,3 +195,19 @@ which can better represent a modest nonlinear potentiometer/servo response.
 The calibration wizard prints both configuration forms when a valid midpoint
 has been captured. Prefer the three-point line when all three measurements are
 valid; the midpoint must lie strictly between the endpoint ratios and angles.
+
+
+## Hardware commissioning checklist
+
+A successful compile is not proof of safe or accurate movement. Before increasing speed:
+
+1. Keep the mechanism unloaded or mechanically supported and clear of obstructions. Verify the external servo supply, common ground, and safe Nano input voltages.
+2. Use `tools/calibrate_servos/calibrate_servos.ino` to characterize each servo individually. Record actual neutral pulse and pulse-per-degree values; do not copy assumed values between servos.
+3. Measure the actual Delta geometry (base/platform radii and upper/lower arm lengths) and replace provisional geometry constants only with measured values.
+4. Capture MIN/MID/MAX feedback points independently for axes A, B and C. Enable an axis only after its wiring, monotonicity and angle mapping have been checked.
+5. Confirm the arm is physically at the configured PARK pose before powering the servos. HOME/PARK is assumed-position homing, not a Cartesian position measurement.
+6. Start at speed level 0 with `DEBUG_DEMAND 0`, `DEBUG_FEEDBACK 0`, and the LCD disconnected while A4/A5 carry axis C feedback. Observe for unexpected motion, vibration, pulse jitter and tracking warnings.
+7. Run a repeatability test: command the same 10 reachable points for 20 cycles and record the measured final position at each point. Compare repeatability separately from absolute geometric accuracy.
+8. Increase speed and acceleration gradually only after low-speed results are stable. Enable Serial diagnostics only for controlled trace collection, then turn them off for normal motion.
+
+Workspace samples, feedback thresholds and S-curve settings are development safeguards, not certified mechanical limits. Keep an independent means of removing servo power available.
