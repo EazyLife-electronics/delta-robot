@@ -1,12 +1,12 @@
 # Closed-loop development notes
 
-This branch is based on the merged `delta_openloop/` firmware. The existing
-open-loop sketch remains unchanged while feedback is developed and validated.
+The repository keeps separate `openloop/` and `closed_loop/` firmware. The closed-loop
+sketch adds a monitor-only feedback supervisor while preserving the open-loop baseline.
 
 ## Current foundation
 
 - `tools/calibrate_feedback/calibrate_feedback.ino`: read-only sensor inspection.
-- `delta_openloop/feedback.h`: monitor-only feedback supervisor foundation.
+- `closed_loop/feedback.h`: monitor-only feedback supervisor foundation.
 - Shared seven-phase jerk-limited S-curve motion planner and inverse
   kinematics remain the source of commanded motion.
 
@@ -48,7 +48,7 @@ are used for axis C feedback.
 
 ## Supervisor behaviour
 
-The module is integrated into `delta_openloop/` and remains deliberately monitor-only:
+The module is integrated into `closed_loop/` and remains deliberately monitor-only:
 - `feedbackBegin()` is called during setup and `feedbackUpdate(millis())` runs in the main loop.
 - `moveToXYZ()` passes each IK target to `feedbackSetTarget()`.
 - 100 Hz total scheduler, one axis sampled per update (each axis about 33 Hz).
@@ -112,10 +112,4 @@ stops at corners and action events.
 
 Both firmware versions estimate peak commanded servo-axis velocity, acceleration,
 and jerk from successive inverse-kinematics setpoints during each Cartesian move.
-The peaks are printed to Serial at 115200 baud after a completed move. These are
-finite-difference command-demand estimates, not measurements of actual shaft
-motion and not validated MG996R limits. They are intended to reveal how the
-Delta geometry transforms a smooth Cartesian path into individual joint demands.
-No movement is automatically slowed or rejected by this monitor. Do not treat
-its output as a certified safe operating envelope; compare it with measured
-servo capability and feedback traces during unloaded commissioning.
+Command-demand reports are disabled by default (`DEBUG_DEMAND 0` in `closed_loop/config.h`); enable them only when collecting traces because UART activity can disturb servo pulses. Periodic feedback snapshots are separately controlled by `DEBUG_FEEDBACK 0`. These estimates are not measurements of actual shaft motion or validated MG996R limits. No movement is automatically slowed or rejected by the demand monitor; compare any collected traces with measured servo capability during unloaded commissioning.
