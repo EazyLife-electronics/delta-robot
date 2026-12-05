@@ -87,7 +87,7 @@ validated closed-loop correction controller. Periodic serial diagnostics are dis
 it to 1 when collecting feedback traces; it prints once per second at 115200
 baud with raw wiper/reference ADC values, measured angle, commanded angle,
 tracking error, and status for each axis. Keep it off for normal motion if
-pulse jitter is a concern. The three axes are sampled in rotation, one axis per 10 ms loop interval
+pulse jitter is a concern. Fault-latch and arrival-timeout messages remain available over Serial even when periodic snapshots are disabled. The three axes are sampled in rotation, one axis per 10 ms loop interval
 (approximately one fresh sample per axis every 30 ms). It measures following error, reports persistent same-direction lag, and flags
 abnormal tracking; it intentionally does not alter the commanded servo
 position to chase the measured angle. After real feedback data is collected,
