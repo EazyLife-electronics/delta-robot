@@ -23,6 +23,21 @@ upward. Cartesian limits do not automatically guarantee safe individual servo
 speeds throughout the Delta workspace.
 
 
+## Home, park and the first move (open loop)
+
+Open loop cannot read where the arm really is, so the firmware leaves the servos
+unpowered by pulses until the first real command, and then moves slowly:
+
+- `PARK_*` in `openloop/config.h` is the tip pose the arm is **assumed** to be in at
+  power-up. Put the arm in that pose before switching the servo supply on. The first
+  pulse sent is exactly that pose, so a correctly parked arm does not move.
+- `HOME_*` is the working pose. The first jog, record or play command makes a slow
+  S-curve move from PARK to HOME (jog is blocked until it finishes; the FN LED is on).
+  If PARK equals HOME (the default) this step is instant.
+- Hold **Z + z** together for 1 s to go to HOME at any time. Hold **X + x** for 1 s to
+  go to PARK before cutting power. **Stop** aborts either move.
+- FN+Record and Play also home first if the arm has not been homed yet.
+
 ## Joint-space demand monitoring
 
 Both firmware versions estimate peak commanded servo-axis velocity, acceleration,
