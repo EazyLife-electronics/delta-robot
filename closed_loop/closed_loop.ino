@@ -100,18 +100,24 @@ char pendingAxis = '?';
 bool fnHeld = false;
 
 enum MotionMode : byte { MODE_IDLE, MODE_TRAVEL, MODE_ARRIVAL_SETTLE, MODE_ACTION_SETTLE };
-bool manualMotionActive = false;
 MotionMode motionMode = MODE_IDLE;
 bool supervisorFaultLatched = false;
 int8_t supervisorFaultAxis = -1;
+
+float jogDir[3]={0,0,0}, jogVel[3]={0,0,0}, jogAcc[3]={0,0,0};
+unsigned long lastJogMs=0;
+bool jogRequireRelease=false;
+bool jogBlocked[3]={false,false,false};
+int8_t jogBlockedDirection[3]={0,0,0};
+void jogHardStop();
 float moveStartX, moveStartY, moveStartZ;
 unsigned long lastTickMs = 0, modeStartMs = 0;
 unsigned long lastManualMs = 0, lastWristMs = 0, lastGripperMs = 0, lastLcdMs = 0;
 unsigned long keyRepeatMs[9] = {0};
 
 // -------------------- Step / speed helpers --------------------
-float stepSizeMM() {
-  return 0.2f + stepLevel * 0.2f;
+float jogSpeedMMs() {
+  return JOG_SPEED_MIN_MMS + (JOG_SPEED_MAX_MMS-JOG_SPEED_MIN_MMS)*((float)stepLevel/STEP_LEVEL_MAX);
 }
 
 // Playback cruise speed, mm/s (the same step level now sets manual step AND playback speed)
@@ -138,8 +144,7 @@ void buildLcdRow(byte r, char *out) {          // out must hold 17 chars
       snprintf_P(out, 17, PSTR("X%+4d Y%+4d"), (int)round(targetX), (int)round(targetY));
       break;
     case 2: {
-      int st = (int)round(stepSizeMM() * 10.0f);
-      snprintf_P(out, 17, PSTR("Z%+4d S%d.%d W%03d"), (int)round(targetZ), st / 10, abs(st % 10), wristAngle);
+      snprintf_P(out, 17, PSTR("Z%+4d V%2d W%03d"), (int)round(targetZ), (int)round(jogSpeedMMs()), wristAngle);
       break;
     }
     default:
@@ -186,6 +191,7 @@ void updateSafetySupervisor() {
   motionMode = MODE_IDLE;
   playbackStartWristPending = false;
   playbackStartGripperPending = false;
+  jogHardStop();
   digitalWrite(FN_LED_PIN, HIGH);
 
   Serial.print(F("SAFETY STOP: axis "));
@@ -236,51 +242,48 @@ void recordMoveIfNeeded() {
   if (recording && gripperPositionChanged && now - lastGripperMs >= RECORD_IDLE_FINALIZE_MS) finalizeGripperAction();
 }
 
-// -------------------- Manual control --------------------
-bool manualAllowed() {
-  if (supervisorFaultLatched) return false;
-  // Allow a held jog key to re-plan from the interpolated position while moving.
-  // Playback and pause always retain priority over manual input.
-  return !playing && !paused &&
-         (manualMotionActive || motionMode == MODE_IDLE);
+// -------------------- Manual control: velocity-mode jog --------------------
+bool manualAllowed() { return !supervisorFaultLatched && !playing && !paused && motionMode==MODE_IDLE; }
+bool jogAtRest() { return jogVel[0]==0.0f && jogVel[1]==0.0f && jogVel[2]==0.0f; }
+void jogHardStop() {
+  for(byte i=0;i<3;i++) { jogVel[i]=0; jogAcc[i]=0; jogDir[i]=0; jogBlocked[i]=false; jogBlockedDirection[i]=0; }
+  jogRequireRelease=true;
 }
-
-void manualMove(float dx, float dy, float dz) {
-  if (supervisorFaultLatched) return;
-  if (playing || paused || (motionMode != MODE_IDLE && !manualMotionActive)) return;
-  finalizeWristAction();
-  finalizeGripperAction();
-
-  char axis = (dx != 0) ? 'X' : ((dy != 0) ? 'Y' : 'Z');
-  if (recording && manualPositionChanged && pendingAxis != '?' && axis != pendingAxis) {
-    finalizeMovementSegment();
+void jogSlew(byte i,float desired,float dt) {
+  float e=desired-jogVel[i], a=jogAcc[i]; if(e==0.0f && a==0.0f) return;
+  float dir=(e>=0.0f)?1.0f:-1.0f, aNext=fabsf(a)+JOG_JERK_MMS3*dt;
+  if(aNext>JOG_ACCEL_MMS2) aNext=JOG_ACCEL_MMS2;
+  float aDes=dir*JOG_ACCEL_MMS2;
+  if(a*dir>0.0f) { float gain=0.5f*(fabsf(a)+aNext)*dt+(aNext*aNext)/(2.0f*JOG_JERK_MMS3); if(gain>=fabsf(e)) aDes=0.0f; }
+  float da=aDes-a, maxDa=JOG_JERK_MMS3*dt; if(da>maxDa) da=maxDa; if(da<-maxDa) da=-maxDa;
+  jogAcc[i]+=da; jogVel[i]+=jogAcc[i]*dt;
+  float e2=desired-jogVel[i]; bool crossed=(e>0 && e2<=0)||(e<0 && e2>=0);
+  if(crossed || (fabsf(e2)<0.1f && fabsf(jogAcc[i])<20.0f)) { jogVel[i]=desired; jogAcc[i]=0; }
+}
+void updateJog() {
+  unsigned long now=millis(); if(now-lastJogMs<MOTION_TICK_MS) return;
+  float dt=(now-lastJogMs)/1000.0f; if(dt>0.05f) dt=0.05f; lastJogMs=now;
+  if(!manualAllowed()) { jogHardStop(); return; }
+  bool starting=jogAtRest() && (jogDir[0]!=0 || jogDir[1]!=0 || jogDir[2]!=0);
+  if(starting && recording) { finalizeWristAction(); finalizeGripperAction(); }
+  float speed=jogSpeedMMs();
+  for(byte i=0;i<3;i++) {
+    if(jogBlocked[i]) { int8_t d=(jogDir[i]>0)?1:((jogDir[i]<0)?-1:0); if(d==0 || d!=jogBlockedDirection[i]) { jogBlocked[i]=false; jogBlockedDirection[i]=0; } }
+    jogSlew(i,jogBlocked[i]?0.0f:jogDir[i]*speed,dt);
   }
-
-  float s = stepSizeMM();
-  float startX=targetX, startY=targetY, startZ=targetZ;
-  float endX=targetX, endY=targetY, endZ=targetZ;
-  if (manualMotionActive) {
-    endX=mv.x1; endY=mv.y1; endZ=mv.z1;
-    float cx,cy,cz;
-    motionSample((millis()-mv.t0)/1000.0f,cx,cy,cz);
-    startX=cx; startY=cy; startZ=cz;
-    moveToXYZ(startX,startY,startZ);
+  if(jogAtRest()) return;
+  byte n=0; char axis='?'; if(jogDir[0]!=0){n++;axis='X';} if(jogDir[1]!=0){n++;axis='Y';} if(jogDir[2]!=0){n++;axis='Z';} if(n>1) axis='M';
+  if(n>0) { if(recording && manualPositionChanged && pendingAxis!='?' && axis!=pendingAxis) finalizeMovementSegment(); pendingAxis=axis; }
+  float ox=targetX,oy=targetY,oz=targetZ; float cand[3]={ox+jogVel[0]*dt,oy+jogVel[1]*dt,oz+jogVel[2]*dt};
+  if(!moveToXYZ(cand[0],cand[1],cand[2])) {
+    float p[3]={ox,oy,oz};
+    for(byte i=0;i<3;i++) { float t[3]={p[0],p[1],p[2]}; t[i]=cand[i]; if(moveToXYZ(t[0],t[1],t[2])) p[i]=cand[i]; else { if(jogDir[i]!=0){jogBlocked[i]=true;jogBlockedDirection[i]=(jogDir[i]>0)?1:-1;} jogVel[i]=0;jogAcc[i]=0; } }
   }
-  float nx=endX + dx*s, ny=endY + dy*s, nz=endZ + dz*s;
-  if (validXYZ(nx,ny,nz)) {
-    motionPlan(startX,startY,startZ,nx,ny,nz,playbackSpeedMMs(),PLAY_ACCEL_MMS2,PLAY_JERK_MMS3,millis());
-    servoDemandReset();
-    manualMotionActive=true;
-    motionMode=MODE_TRAVEL;
-    lastTickMs=0;
-    manualPositionChanged = true;
-    lastManualMs = millis();
-    pendingAxis = axis;
-  }
+  if(targetX!=ox || targetY!=oy || targetZ!=oz) { manualPositionChanged=true; lastManualMs=now; }
 }
 
 void adjustWrist(int delta) {
-  if (!manualAllowed()) return;
+  if (!manualAllowed() || !jogAtRest()) return;
   int prev = wristAngle;
   setWrist(wristAngle + delta);
   if (wristAngle == prev) return;
@@ -292,7 +295,7 @@ void adjustWrist(int delta) {
 }
 
 void adjustGripper(int delta) {
-  if (!manualAllowed()) return;
+  if (!manualAllowed() || !jogAtRest()) return;
   int prev = gripperAngle;
   setGripper(gripperAngle + delta);
   if (gripperAngle == prev) return;
@@ -305,9 +308,9 @@ void adjustGripper(int delta) {
 
 // -------------------- Playback --------------------
 void stopPlayback() {
+  jogHardStop();
   playing = false;
   paused = false;
-  manualMotionActive = false;
   motionMode = MODE_IDLE;
   playbackStartWristPending = false;
   playbackStartGripperPending = false;
@@ -318,6 +321,7 @@ void beginPlayback() {
     lcdMessage(F("SERVO FAULT"), F("Power cycle reset"));
     return;
   }
+  jogHardStop();
   if (recording) {
     finalizeMovementSegment();
     finalizeWristAction();
@@ -394,21 +398,6 @@ void nextEvent() {
     }
   }
   motionMode = MODE_IDLE;
-}
-
-void updateManualMotion() {
-  if (!manualMotionActive) return;
-  unsigned long now=millis();
-  if (now-lastTickMs < MOTION_TICK_MS) return;
-  lastTickMs=now;
-  float x,y,z;
-  bool done=motionSample((now-mv.t0)/1000.0f,x,y,z);
-  if (!moveToXYZ(x,y,z)) { manualMotionActive=false; motionMode=MODE_IDLE; return; }
-  if (done) {
-    servoDemandReport();
-    manualMotionActive=false;
-    motionMode=MODE_IDLE;
-  }
 }
 
 void updatePlayback() {
@@ -546,6 +535,18 @@ void handleKeypad() {
   }
   digitalWrite(FN_LED_PIN, (fnHeld || supervisorFaultLatched) ? HIGH : LOW);
 
+  float jx=0,jy=0,jz=0; bool anyJogKeyDown=false;
+  for(byte i=0;i<LIST_MAX;i++) {
+    KeyState ks=keypad.key[i].kstate; if(ks!=PRESSED && ks!=HOLD) continue;
+    char k=keypad.key[i].kchar;
+    if(k!='X'&&k!='x'&&k!='Y'&&k!='y'&&k!='Z'&&k!='z') continue;
+    anyJogKeyDown=true; if(fnHeld) continue;
+    switch(k) { case 'X':jx++;break; case 'x':jx--;break; case 'Y':jy++;break; case 'y':jy--;break; case 'Z':jz++;break; case 'z':jz--;break; }
+  }
+  if(jogRequireRelease) { if(!anyJogKeyDown) jogRequireRelease=false; else jx=jy=jz=0; }
+  float jlen=sqrtf(jx*jx+jy*jy+jz*jz); if(jlen>0) {jx/=jlen;jy/=jlen;jz/=jlen;}
+  jogDir[0]=jx;jogDir[1]=jy;jogDir[2]=jz;
+
   for (byte i = 0; i < LIST_MAX; i++) {
     char k = keypad.key[i].kchar;
     KeyState state = keypad.key[i].kstate;
@@ -556,27 +557,13 @@ void handleKeypad() {
     if (isContinuous) {
       if (state == IDLE || state == RELEASED) {
         keyRepeatMs[code] = 0;
-      } else if ((state == PRESSED || state == HOLD) && manualAllowed()) {
-        unsigned long repeatInterval =
-          fnHeld && (k == 'Z' || k == 'z') ? STEP_ADJUST_REPEAT_MS : MANUAL_REPEAT_MS;
-        if (keyRepeatMs[code] != 0 && now - keyRepeatMs[code] < repeatInterval) continue;
-        keyRepeatMs[code] = now;
-
-        if (fnHeld) {
-          if      (k == 'X') adjustWrist(+1);
-          else if (k == 'x') adjustWrist(-1);
-          else if (k == 'Y') adjustGripper(+2);
-          else if (k == 'y') adjustGripper(-2);
-          else if (k == 'Z') adjustStepLevel(+1);
-          else if (k == 'z') adjustStepLevel(-1);
-        } else {
-          if      (k == 'X') manualMove(+1, 0, 0);
-          else if (k == 'x') manualMove(-1, 0, 0);
-          else if (k == 'Y') manualMove(0, +1, 0);
-          else if (k == 'y') manualMove(0, -1, 0);
-          else if (k == 'Z') manualMove(0, 0, +1);
-          else if (k == 'z') manualMove(0, 0, -1);
-        }
+      } else if ((state == PRESSED || state == HOLD) && fnHeld && manualAllowed()) {
+        unsigned long repeatInterval=(k=='Z'||k=='z')?STEP_ADJUST_REPEAT_MS:MANUAL_REPEAT_MS;
+        if(keyRepeatMs[code]!=0 && now-keyRepeatMs[code]<repeatInterval) continue;
+        keyRepeatMs[code]=now;
+        if(k=='X') adjustWrist(+1); else if(k=='x') adjustWrist(-1);
+        else if(k=='Y') adjustGripper(+2); else if(k=='y') adjustGripper(-2);
+        else if(k=='Z') adjustStepLevel(+1); else if(k=='z') adjustStepLevel(-1);
       }
       continue;
     }
@@ -625,6 +612,7 @@ void handleKeypad() {
                    supervisorFaultAxis == 0 ? F("AXIS A FAULT") :
                    (supervisorFaultAxis == 1 ? F("AXIS B FAULT") : F("AXIS C FAULT")));
       } else {
+        jogHardStop();
         finalizeMovementSegment();
         finalizeWristAction();
         finalizeGripperAction();
@@ -664,7 +652,7 @@ void loop() {
   feedbackUpdate(millis());
   updateSafetySupervisor();
   handleKeypad();
-  updateManualMotion();
+  updateJog();
   updatePlayback();
   updateLCD();
 }
