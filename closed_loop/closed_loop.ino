@@ -187,7 +187,6 @@ void updateSafetySupervisor() {
   playing = false;
   paused = false;
   recording = false;
-  manualMotionActive = false;
   motionMode = MODE_IDLE;
   playbackStartWristPending = false;
   playbackStartGripperPending = false;
