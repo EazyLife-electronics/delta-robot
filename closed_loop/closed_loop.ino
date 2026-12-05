@@ -544,7 +544,7 @@ void handleKeypad() {
       break;
     }
   }
-  digitalWrite(FN_LED_PIN, fnHeld ? HIGH : LOW);
+  digitalWrite(FN_LED_PIN, (fnHeld || supervisorFaultLatched) ? HIGH : LOW);
 
   for (byte i = 0; i < LIST_MAX; i++) {
     char k = keypad.key[i].kchar;
