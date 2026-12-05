@@ -227,6 +227,7 @@ int8_t jogBlockedDirection[3] = {0, 0, 0};
 
 void beginPlayback();
 void startPendingGoto();
+void jogHardStop();
 
 bool manualAllowed() {
   return !playing && !paused && motionMode == MODE_IDLE && !gotoActive;
