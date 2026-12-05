@@ -689,7 +689,7 @@ void handleKeypad() {
     anyJogKeyDown=true; if(fnHeld) continue;
     switch(k) { case 'X':jx++;downXp=true;break; case 'x':jx--;downXn=true;break; case 'Y':jy++;break; case 'y':jy--;break; case 'Z':jz++;downZp=true;break; case 'z':jz--;downZn=true;break; }
   }
-  if(jogRequireRelease) { if(!anyJogKeyDown) jogRequireRelease=false; else jx=jy=jz=0; }
+  if(jogRequireRelease) { if(!anyJogKeyDown) jogRequireRelease=false; else { jx=jy=jz=0; downXp=downXn=downZp=downZn=false; } }
   float jlen=sqrtf(jx*jx+jy*jy+jz*jz); if(jlen>0) {jx/=jlen;jy/=jlen;jz/=jlen;}
   jogDir[0]=jx;jogDir[1]=jy;jogDir[2]=jz;
 
