@@ -46,8 +46,9 @@ physically return it to PARK before the next power-up:
   starting. Repeat mode also checks the return leg to the first pose. If any sampled pose
   is outside the reachable workspace, playback is refused.
 - Playback Pause and Stop use a configurable 1-second smooth time ramp instead of
-  freezing the commanded path immediately. This is a software deceleration aid, not an
-  emergency stop; keep the servo supply accessible for emergency power removal.
+  freezing the commanded path immediately. The ramp is a software aid, not a certified
+  acceleration/jerk limit or emergency stop; commission at low speed and keep the servo
+  supply accessible for emergency power removal.
 
 ## Joint-space demand monitoring
 
