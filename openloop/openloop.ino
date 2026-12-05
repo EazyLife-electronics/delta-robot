@@ -156,7 +156,7 @@ void buildLcdRow(byte r, char *out) {          // out must hold 17 chars
 // At most ONE row is written per call, and only if its text changed.
 void updateLCD() {
   if (lcdMessageActive()) return;
-  if (!LCD_UPDATE_DURING_TRAVEL && motionMode == MODE_TRAVEL) return;
+  if (!LCD_UPDATE_DURING_TRAVEL && (motionMode == MODE_TRAVEL || gotoActive)) return;
   unsigned long now = millis();
   if (now - lastLcdMs < LCD_ROW_INTERVAL_MS) return;
   lastLcdMs = now;
@@ -427,9 +427,15 @@ void stopPlayback() {
 }
 
 void beginPlayback() {
+  if(gotoPending) {
+    jogDir[0]=jogDir[1]=jogDir[2]=0.0f;
+    jogRequireRelease=true;  // preserve the controlled deceleration already in progress
+    playAfterHoming=true;
+    playNeedsHomeAfterGoto=!(fabsf(pendingGotoX-HOME_X)<0.001f && fabsf(pendingGotoY-HOME_Y)<0.001f && fabsf(pendingGotoZ-HOME_Z)<0.001f);
+    return;
+  }
+  if(gotoActive) { jogHardStop(); playAfterHoming=true; playNeedsHomeAfterGoto=!gotoTargetIsHome; return; }
   jogHardStop();
-  if(gotoPending) { playAfterHoming=true; playNeedsHomeAfterGoto=!(fabsf(pendingGotoX-HOME_X)<0.001f && fabsf(pendingGotoY-HOME_Y)<0.001f && fabsf(pendingGotoZ-HOME_Z)<0.001f); return; }
-  if(gotoActive) { playAfterHoming=true; playNeedsHomeAfterGoto=!gotoTargetIsHome; return; }
   if(!homed) { if(startGoto(HOME_X,HOME_Y,HOME_Z)) { playAfterHoming=true; playNeedsHomeAfterGoto=false; lcdMessage(F("HOMING..."),F("Play starts after")); } return; }
   if (recording) {
     finalizeMovementSegment();
@@ -622,7 +628,7 @@ void handleKeypad() {
       break;
     }
   }
-  digitalWrite(FN_LED_PIN, fnHeld ? HIGH : LOW);
+  digitalWrite(FN_LED_PIN, (fnHeld || gotoActive || gotoPending) ? HIGH : LOW);
 
   float jx=0,jy=0,jz=0;
   bool downXp=false,downXn=false,downZp=false,downZn=false,anyJogKeyDown=false;
