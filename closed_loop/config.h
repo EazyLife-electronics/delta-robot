@@ -1,6 +1,6 @@
 #pragma once
 // =====================================================================
-//  EAZY LIFE Delta Robot - OPEN-LOOP v2  (all tunable numbers live here)
+//  EAZY LIFE Delta Robot - CLOSED-LOOP SUPERVISOR v1  (all tunable numbers live here)
 // =====================================================================
 #include <Arduino.h>
 
@@ -70,8 +70,11 @@ const float JOG_SPEED_MIN_MMS = 3.0f;
 const float JOG_SPEED_MAX_MMS = 40.0f;
 const float JOG_ACCEL_MMS2 = 120.0f;
 const float JOG_JERK_MMS3 = 800.0f;
+// Serial diagnostics can disturb servo pulse timing. Leave both disabled for normal use.
+// Set DEBUG_DEMAND=1 for joint-demand reports; DEBUG_FEEDBACK=1 for feedback snapshots
+// and feedback safety/arrival diagnostic messages. Either flag enables Serial.
 #define DEBUG_DEMAND 0
-#define DEBUG_FEEDBACK 0  // periodic feedback Serial snapshots off by default to protect servo pulse timing
+#define DEBUG_FEEDBACK 0
 
 // -------------------- UI timing / limits --------------------
 const unsigned long DEBOUNCE_MS             = 35;
