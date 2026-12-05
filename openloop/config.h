@@ -63,6 +63,7 @@ const float GOTO_SPEED_MMS  = 25.0f;          // provisional; validate unloaded 
 const float GOTO_ACCEL_MMS2 = 80.0f;
 const float GOTO_JERK_MMS3  = 400.0f;
 const unsigned long CHORD_HOLD_MS = 1000;
+const unsigned long PLAYBACK_RAMP_MS = 1000;  // smooth pause/resume/stop clock ramp
 
 // -------------------- Manual jog (velocity mode) --------------------
 const float JOG_SPEED_MIN_MMS = 3.0f;         // jog speed at step level 0
