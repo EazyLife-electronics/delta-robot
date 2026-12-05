@@ -82,10 +82,12 @@ safe method before each capture.
 ## Current limitation
 
 This is the feedback sensing and tracking-supervision foundation, not yet a
-validated closed-loop correction controller. A serial diagnostic snapshot is
-printed once per second at 115200 baud. It reports raw wiper/reference ADC
-values, measured angle, commanded angle, tracking error, and status for each
-axis. The three axes are sampled in rotation, one axis per 10 ms loop interval
+validated closed-loop correction controller. Periodic serial diagnostics are disabled by default (`DEBUG_FEEDBACK 0` in
+`closed_loop/config.h`) to avoid UART interrupts disturbing servo pulses. Set
+it to 1 when collecting feedback traces; it prints once per second at 115200
+baud with raw wiper/reference ADC values, measured angle, commanded angle,
+tracking error, and status for each axis. Keep it off for normal motion if
+pulse jitter is a concern. The three axes are sampled in rotation, one axis per 10 ms loop interval
 (approximately one fresh sample per axis every 30 ms). It measures following error, reports persistent same-direction lag, and flags
 abnormal tracking; it intentionally does not alter the commanded servo
 position to chase the measured angle. After real feedback data is collected,
