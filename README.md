@@ -31,7 +31,7 @@ The peaks are printed to Serial at 115200 baud after a completed move. These are
 finite-difference command-demand estimates, not measurements of actual shaft
 motion and not validated MG996R limits. They are intended to reveal how the
 Delta geometry transforms a smooth Cartesian path into individual joint demands.
-No movement is automatically slowed or rejected by this monitor. Do not treat
+In `openloop/` the monitor is compiled out by default (`DEBUG_DEMAND 0` in `config.h`); set it to 1 to start Serial and print the report. Keep it off for normal runs because UART interrupts can disturb the servo pulses. No movement is automatically slowed or rejected by this monitor. Do not treat
 its output as a certified safe operating envelope; compare it with measured
 servo capability and feedback traces during unloaded commissioning.
 
