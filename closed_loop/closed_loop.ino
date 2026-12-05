@@ -357,6 +357,7 @@ bool startGoto(float x,float y,float z) {
   if(recording) { finalizeMovementSegment(); finalizeWristAction(); finalizeGripperAction(); recording=false; }
   jogHardStop();
   if(!homed) {
+    // First servo pulse is the assumed PARK pose; physically park the arm before power-up.
     if(!moveToXYZ(PARK_X,PARK_Y,PARK_Z)) { lcdMessage(F("PARK INVALID"),F("Check config.h")); return false; }
     homed=true;
   }
