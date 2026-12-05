@@ -216,6 +216,9 @@ float jogDir[3] = {0, 0, 0};        // unit vector from held keys (set in handle
 float jogVel[3] = {0, 0, 0};        // mm/s
 float jogAcc[3] = {0, 0, 0};        // mm/s^2
 unsigned long lastJogMs = 0;
+bool jogRequireRelease = false;       // re-arm only after all jog keys are released
+bool jogBlocked[3] = {false, false, false};
+int8_t jogBlockedDirection[3] = {0, 0, 0};
 
 bool manualAllowed() {
   return !playing && !paused && motionMode == MODE_IDLE;
@@ -226,7 +229,14 @@ bool jogAtRest() {
 }
 
 void jogHardStop() {
-  for (byte i = 0; i < 3; i++) { jogVel[i] = 0.0f; jogAcc[i] = 0.0f; }
+  for (byte i = 0; i < 3; i++) {
+    jogVel[i] = 0.0f;
+    jogAcc[i] = 0.0f;
+    jogDir[i] = 0.0f;
+    jogBlocked[i] = false;
+    jogBlockedDirection[i] = 0;
+  }
+  jogRequireRelease = true;
 }
 
 // One axis, one tick: jerk-limited approach to the desired velocity, no overshoot.
@@ -272,8 +282,27 @@ void updateJog() {
 
   if (!manualAllowed()) { jogHardStop(); return; }   // playback and pause always win
 
+  // Preserve event order: pending wrist/gripper actions belong to the position
+  // where they occurred, not the position reached by the next jog.
+  bool startingJog = jogAtRest() &&
+    (jogDir[0] != 0.0f || jogDir[1] != 0.0f || jogDir[2] != 0.0f);
+  if (startingJog && recording) {
+    finalizeWristAction();
+    finalizeGripperAction();
+  }
+
   float speed = jogSpeedMMs();
-  for (byte i = 0; i < 3; i++) jogSlew(i, jogDir[i] * speed, dt);
+  for (byte i = 0; i < 3; i++) {
+    if (jogBlocked[i]) {
+      int8_t requestedDirection = (jogDir[i] > 0.0f) ? 1 : ((jogDir[i] < 0.0f) ? -1 : 0);
+      if (requestedDirection == 0 || requestedDirection != jogBlockedDirection[i]) {
+        jogBlocked[i] = false;              // release or reverse the key to clear the latch
+        jogBlockedDirection[i] = 0;
+      }
+    }
+    float desired = jogBlocked[i] ? 0.0f : jogDir[i] * speed;
+    jogSlew(i, desired, dt);
+  }
   if (jogAtRest()) return;
 
   // Recording: a change of jog axis closes the previous movement segment
@@ -299,7 +328,15 @@ void updateJog() {
       float t[3] = { p[0], p[1], p[2] };
       t[i] = cand[i];
       if (moveToXYZ(t[0], t[1], t[2])) p[i] = cand[i];
-      else { jogVel[i] = 0.0f; jogAcc[i] = 0.0f; }
+      else {
+        // Do not repeatedly accelerate into the same blocked boundary while held.
+        if (jogDir[i] != 0.0f) {
+          jogBlocked[i] = true;
+          jogBlockedDirection[i] = (jogDir[i] > 0.0f) ? 1 : -1;
+        }
+        jogVel[i] = 0.0f;
+        jogAcc[i] = 0.0f;
+      }
     }
   }
   if (targetX != ox || targetY != oy || targetZ != oz) {
@@ -536,21 +573,30 @@ void handleKeypad() {
   }
   digitalWrite(FN_LED_PIN, fnHeld ? HIGH : LOW);
 
-  // Jog direction from the jog keys that are physically down (never while FN is held)
+  // Track physical key release even while FN is held. After a hard stop or
+  // playback transition, held keys cannot silently restart Cartesian motion.
   float jx = 0, jy = 0, jz = 0;
-  if (!fnHeld) {
-    for (byte i = 0; i < LIST_MAX; i++) {
-      KeyState ks = keypad.key[i].kstate;
-      if (ks != PRESSED && ks != HOLD) continue;
-      switch (keypad.key[i].kchar) {
-        case 'X': jx += 1; break;
-        case 'x': jx -= 1; break;
-        case 'Y': jy += 1; break;
-        case 'y': jy -= 1; break;
-        case 'Z': jz += 1; break;
-        case 'z': jz -= 1; break;
-      }
+  bool anyJogKeyDown = false;
+  for (byte i = 0; i < LIST_MAX; i++) {
+    KeyState ks = keypad.key[i].kstate;
+    if (ks != PRESSED && ks != HOLD) continue;
+    char heldKey = keypad.key[i].kchar;
+    if (heldKey != 'X' && heldKey != 'x' && heldKey != 'Y' &&
+        heldKey != 'y' && heldKey != 'Z' && heldKey != 'z') continue;
+    anyJogKeyDown = true;
+    if (fnHeld) continue;
+    switch (heldKey) {
+      case 'X': jx += 1; break;
+      case 'x': jx -= 1; break;
+      case 'Y': jy += 1; break;
+      case 'y': jy -= 1; break;
+      case 'Z': jz += 1; break;
+      case 'z': jz -= 1; break;
     }
+  }
+  if (jogRequireRelease) {
+    if (!anyJogKeyDown) jogRequireRelease = false;
+    else { jx = 0; jy = 0; jz = 0; }
   }
   float jlen = sqrtf(jx*jx + jy*jy + jz*jz);
   if (jlen > 0.0f) { jx /= jlen; jy /= jlen; jz /= jlen; }
